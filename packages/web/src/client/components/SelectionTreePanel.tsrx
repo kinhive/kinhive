@@ -1,3 +1,4 @@
+import { track } from "ripple";
 import type { ShareSelection } from "../api-contracts.mts";
 import {
   buildSelectionTree,
@@ -8,6 +9,7 @@ import {
 } from "../home/selectionTree.mts";
 import { t, tf } from "../i18n/index.mts";
 import { formatBytes } from "../utils/formatters.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 
 /**
  * The download-selection tree for one joined Space.
@@ -21,20 +23,20 @@ import { formatBytes } from "../utils/formatters.mts";
  * The caller owns the API calls and the selection text; this panel reports the
  * text it wants written and renders whatever the server answered last.
  */
-export component SelectionTreePanel(&{
+export function SelectionTreePanel({
   selection,
   draft,
   saving,
   onDraftChange,
   onSave,
 }: {
-  selection: ShareSelection;
-  draft: string;
-  saving: boolean;
+  selection: Reactive<ShareSelection>;
+  draft: Reactive<string>;
+  saving: Reactive<boolean>;
   onDraftChange: (text: string) => void;
   onSave: () => void;
-}) {
-  const tree = () => buildSelectionTree(selection.manifest);
+}) @{
+  const tree = () => buildSelectionTree(read(selection).manifest);
 
   function stateLabel(folder: FolderRow): string {
     switch (folder.state) {
@@ -84,11 +86,11 @@ export component SelectionTreePanel(&{
   }
 
   function onFolderToggle(folder: FolderRow) {
-    onDraftChange(toggleFolderRule(draft, folder).text);
+    onDraftChange(toggleFolderRule(read(draft), folder).text);
   }
 
   function onFileToggle(file: FileRow) {
-    onDraftChange(toggleFileRule(draft, file).text);
+    onDraftChange(toggleFileRule(read(draft), file).text);
   }
 
   <section class="space-y-3" data-testid="SelectionTreePanel">
@@ -98,88 +100,93 @@ export component SelectionTreePanel(&{
       </h3>
       <p class="text-xs text-(--color-text-muted) tabular-nums">
         {tf("selection.counts", {
-          selected: selection.selectedPaths,
-          excluded: selection.excludedPaths,
+          selected: read(selection).selectedPaths,
+          excluded: read(selection).excludedPaths,
         })}
       </p>
     </div>
 
-    if (selection.error) {
+    @if (read(selection).error) {
       <div
         class="bg-(--color-danger-bg) border border-(--color-danger-border) text-(--color-danger) p-3 rounded-xl text-sm"
         role="alert"
         data-testid="SelectionParseError"
       >
         <p class="font-semibold">{t("selection.parseError")}</p>
-        <p class="font-mono text-xs mt-1 break-all">{selection.error}</p>
+        <p class="font-mono text-xs mt-1 break-all">{read(selection).error}</p>
         <p class="text-xs mt-1">{t("selection.parseErrorHint")}</p>
       </div>
     }
 
-    if (selection.manifest.length === 0) {
+    @if (read(selection).manifest.length === 0) {
       <p class="text-sm text-(--color-text-muted)">{t("selection.empty")}</p>
-    } else {
+    } @else {
       <ul class="space-y-1" data-testid="SelectionTree">
-        for (const row of tree().rows; key row.folder?.path ?? row.file?.path) {
-          if (row.type === "folder" && row.folder) {
-            const folder = row.folder;
+        @for (
+          const row of tree().rows;
+          key row.folder?.path ?? row.file?.path
+        ) {
+          @if (row.type === "folder" && row.folder) {
+            const folder = track(() => row.folder as FolderRow);
             <li
               class="flex flex-wrap items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-(--color-surface-hover)"
-              style={`padding-left: ${folder.depth * 16 + 8}px`}
+              style={`padding-left: ${folder.value.depth * 16 + 8}px`}
               data-testid="SelectionFolderRow"
-              data-state={folder.state}
+              data-state={folder.value.state}
             >
               <input
                 type="checkbox"
                 class="mt-1"
-                checked={folder.state === "whole"}
-                aria-label={tf("selection.toggleFolder", { name: folder.path })}
-                onClick={() => onFolderToggle(folder)}
+                checked={folder.value.state === "whole"}
+                aria-label={tf("selection.toggleFolder", {
+                  name: folder.value.path,
+                })}
+                onClick={() => onFolderToggle(folder.value)}
               />
               <div class="min-w-0 flex-1">
-                <p
-                  class="text-sm font-medium text-(--color-text-heading) break-all"
-                >
-                  {`${folder.name}/`}
+                <p class="text-sm font-medium text-(--color-text-heading) break-all">
+                  {`${folder.value.name}/`}
                 </p>
                 <p class="text-xs text-(--color-text-secondary)">
-                  {stateLabel(folder)}
+                  {stateLabel(folder.value)}
                 </p>
                 <p class="text-xs text-(--color-text-muted)">
-                  {stateDetail(folder)}
+                  {stateDetail(folder.value)}
                 </p>
-                if (folder.inherited && folder.rule) {
+                @if (folder.value.inherited && folder.value.rule) {
                   <p class="text-xs text-(--color-text-muted)">
-                    {tf("selection.inherited", { rule: folder.rule })}
+                    {tf("selection.inherited", { rule: folder.value.rule })}
                   </p>
                 }
               </div>
             </li>
-          } else if (row.file) {
-            const file = row.file;
+          } @else if (row.file) {
+            const file = track(() => row.file as FileRow);
             <li
               class="flex flex-wrap items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-(--color-surface-hover)"
-              style={`padding-left: ${file.depth * 16 + 8}px`}
+              style={`padding-left: ${file.value.depth * 16 + 8}px`}
               data-testid="SelectionFileRow"
-              data-state={file.state}
+              data-state={file.value.state}
             >
               <input
                 type="checkbox"
                 class="mt-1"
-                checked={file.selected}
-                aria-label={tf("selection.toggleFile", { name: file.path })}
-                onClick={() => onFileToggle(file)}
+                checked={file.value.selected}
+                aria-label={tf("selection.toggleFile", {
+                  name: file.value.path,
+                })}
+                onClick={() => onFileToggle(file.value)}
               />
               <div class="min-w-0 flex-1">
-                <p class="text-sm text-(--color-text-heading) break-all">
-                  {file.name}
+                <p class="text-sm font-medium text-(--color-text-heading) break-all">
+                  {file.value.name}
                 </p>
                 <p class="text-xs text-(--color-text-muted)">
-                  {fileMeta(file)}
+                  {fileMeta(file.value)}
                 </p>
-                if (file.inherited && file.rule) {
+                @if (file.value.inherited && file.value.rule) {
                   <p class="text-xs text-(--color-text-muted)">
-                    {tf("selection.inherited", { rule: file.rule })}
+                    {tf("selection.inherited", { rule: file.value.rule })}
                   </p>
                 }
               </div>
@@ -196,21 +203,21 @@ export component SelectionTreePanel(&{
       <textarea
         id="selection-draft"
         class="w-full font-mono text-xs rounded-lg border border-(--color-border) bg-(--color-modal-inset) p-2"
-        rows={Math.min(Math.max(draft.split("\n").length, 3), 12)}
-        value={draft}
-        disabled={saving}
-        onInput={(event: Event) => onDraftChange(
-          (event.target as HTMLTextAreaElement).value,
-        )}
+        rows={Math.min(Math.max(read(draft).split("\n").length, 3), 12)}
+        value={read(draft)}
+        disabled={read(saving)}
+        onInput={(event: Event) =>
+          onDraftChange((event.target as HTMLTextAreaElement).value)
+        }
       />
       <p class="text-xs text-(--color-text-muted)">{t("selection.fileHint")}</p>
       <button
         type="button"
         class="action-primary disabled:opacity-50"
         onClick={onSave}
-        disabled={saving || selection.error !== null}
+        disabled={read(saving) || read(selection).error !== null}
       >
-        {saving ? t("selection.saving") : t("selection.save")}
+        {read(saving) ? t("selection.saving") : t("selection.save")}
       </button>
     </div>
   </section>

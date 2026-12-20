@@ -6,6 +6,7 @@ import {
   summarizeSwarm,
 } from "../home/swarmSummary.mts";
 import { t, tf } from "../i18n/index.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 
 /**
  * Compact swarm state for one folder row.
@@ -65,29 +66,31 @@ function glyphRun(peers: SharePeer[]): string {
   return `${directionGlyph(summary.direction)}${pathGlyph(summary.path)}`;
 }
 
-export component SwarmChip(&{
+export function SwarmChip({
   folderName,
   peers,
 }: {
-  folderName: string;
-  peers: SharePeer[];
-}) {
+  folderName: Reactive<string>;
+  peers: Reactive<SharePeer[]>;
+}) @{
   <span
     class="inline-flex items-center gap-1.5 shrink-0 text-xs text-(--color-text-secondary) tabular-nums"
     role="img"
-    aria-label={chipLabel(folderName, peers)}
-    title={chipLabel(folderName, peers)}
+    aria-label={chipLabel(read(folderName), read(peers))}
+    title={chipLabel(read(folderName), read(peers))}
     data-testid="SwarmChip"
-    data-path={summarizeSwarm(peers).path}
-    data-direction={summarizeSwarm(peers).direction}
+    data-path={summarizeSwarm(read(peers)).path}
+    data-direction={summarizeSwarm(read(peers)).direction}
   >
-    if (peers.length === 0) {
+    @if (read(peers).length === 0) {
       <span aria-hidden="true">{t("swarm.none")}</span>
-    } else {
-      <span aria-hidden="true" class="font-mono tracking-tight">
-        {dotRun(peers)}
-      </span>
-      <span aria-hidden="true">{glyphRun(peers)}</span>
+    } @else {
+      <>
+        <span aria-hidden="true" class="font-mono tracking-tight">
+          {dotRun(read(peers))}
+        </span>
+        <span aria-hidden="true">{glyphRun(read(peers))}</span>
+      </>
     }
   </span>
 }

@@ -304,8 +304,8 @@ Input can be provided in two ways:
       - Async: `tokio` runtime, `async fn` with `.await`, `?` propagation
    2. Frontend Standards:
       - `.tsrx` for components, `.mts` for TypeScript
-      - Reactive state: `let &[x] = track<T>(value)` (lazy destructuring)
-      - Props: `export component Foo(&{ a, b }: { a: T; b: U })`
+      - Reactive state: `const x = track<T>(value)`, read/write through `.value`
+      - Props: `export function Foo({ a, b }: Props) @{ ... }`; live values as `Reactive<T>` read with `read(prop)`
       - Double quotes, tabs, Prettier + ESLint
    3. Error Handling:
       - Services return `Result<T, AppError>`, never HTTP types

@@ -5,28 +5,28 @@ import { AppHeader } from "./AppHeader.tsrx";
 import { AppNav } from "./AppNav.tsrx";
 import { PrimaryActionFab } from "./PrimaryActionFab.tsrx";
 
-export component BootShell() {
-  let &[isNavOpen] = track(false);
-  let &[menuButtonEl] = track<HTMLButtonElement | null>(null);
-  let &[mainEl] = track<HTMLElement | null>(null);
+export function BootShell() @{
+  const isNavOpen = track(false);
+  const menuButtonEl = track<HTMLButtonElement | null>(null);
+  const mainEl = track<HTMLElement | null>(null);
 
   function toggleNav() {
-    isNavOpen = !isNavOpen;
+    isNavOpen.value = !isNavOpen.value;
   }
 
   function closeNav() {
-    isNavOpen = false;
-    menuButtonEl?.focus();
+    isNavOpen.value = false;
+    menuButtonEl.value?.focus();
   }
 
   effect(() => {
-    mainEl?.toggleAttribute("inert", isNavOpen);
+    mainEl.value?.toggleAttribute("inert", isNavOpen.value);
   });
 
   effect(() => {
     const query = window.matchMedia("(min-width: 1024px)");
     const resetDrawer = () => {
-      isNavOpen = false;
+      isNavOpen.value = false;
     };
     query.addEventListener("change", resetDrawer);
     return () => {
@@ -36,13 +36,13 @@ export component BootShell() {
 
   <div class="min-h-screen">
     <AppHeader
-      {isNavOpen}
+      isNavOpen={isNavOpen}
       onToggleNav={toggleNav}
       onShare={() => {}}
       onJoin={() => {}}
       actionsDisabled={true}
       menuButtonRef={(el: HTMLButtonElement | null) => {
-        menuButtonEl = el;
+        menuButtonEl.value = el;
       }}
     />
 
@@ -52,9 +52,7 @@ export component BootShell() {
       actionsDisabled={true}
     />
 
-    <div
-      class="max-w-350 mx-auto p-4 md:p-8 flex flex-col lg:flex-row lg:items-start gap-4 md:gap-6 xl:min-h-[calc(100vh-140px)]"
-    >
+    <div class="max-w-350 mx-auto p-4 md:p-8 flex flex-col lg:flex-row lg:items-start gap-4 md:gap-6 xl:min-h-[calc(100vh-140px)]">
       <AppNav
         items={NAV_ITEMS}
         active="status"
@@ -66,7 +64,7 @@ export component BootShell() {
 
       <main
         ref={(el: HTMLElement | null) => {
-          mainEl = el;
+          mainEl.value = el;
         }}
         class="flex-1 min-w-0 flex items-start gap-4 md:gap-6"
       >

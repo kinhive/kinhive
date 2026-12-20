@@ -23,27 +23,27 @@ export function resetRecordedRenames(): void {
   calls = [];
 }
 
-export component PeersTabHarness(&{
+export function PeersTabHarness({
   initialPeers,
   failRename,
 }: {
   initialPeers: PeerSession[];
   failRename?: string;
-}) {
-  let &[peers] = track<PeerSession[]>(initialPeers);
+}) @{
+  const peers = track<PeerSession[]>(initialPeers);
 
   async function rename(peerId: string, label: string | null) {
     calls.push({ peerId, label });
     if (failRename) throw new Error(failRename);
-    peers = peers.map(
-      (peer) => peer.peerId === peerId
+    peers.value = peers.value.map((peer) =>
+      peer.peerId === peerId
         ? { ...peer, displayName: label ?? undefined }
         : peer,
     );
   }
 
   <PeersTab
-    {peers}
+    peers={peers}
     peersLoading={false}
     peersError={null}
     trustPeers={[]}

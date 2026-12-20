@@ -15,6 +15,7 @@ import {
   revokeActionKey,
 } from "../invite-lifetime.mts";
 import { t, tf } from "../i18n/index.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 import { RevokeScopeNote } from "./RevokeScopeNote.tsrx";
 
 type ReuseMode = "single" | "reusable" | "limited";
@@ -34,7 +35,7 @@ export type TicketIssueRequest = {
  * panel never touches the API. Revoking an invite is delegated upward because
  * the caller reloads the list afterwards.
  */
-export component ShareTicketsPanel(&{
+export function ShareTicketsPanel({
   invites,
   revokingInviteId,
   issuing,
@@ -42,30 +43,30 @@ export component ShareTicketsPanel(&{
   onIssue,
   onRevokeInvite,
 }: {
-  invites: InviteListItem[];
-  revokingInviteId: string | null;
-  issuing: boolean;
-  ticket: string;
+  invites: Reactive<InviteListItem[]>;
+  revokingInviteId: Reactive<string | null>;
+  issuing: Reactive<boolean>;
+  ticket: Reactive<string>;
   onIssue: (request: TicketIssueRequest) => void;
   onRevokeInvite: (entitlementId: string) => void;
-}) {
-  let &[reuseMode] = track<ReuseMode>("single");
-  let &[maxUses] = track(5);
-  let &[linkTtlSecs] = track(DEFAULT_LINK_TTL_SECS);
-  let &[noAccessTerm] = track(false);
-  let &[accessEnd] = track(defaultAccessEnd());
+}) @{
+  const reuseMode = track<ReuseMode>("single");
+  const maxUses = track(5);
+  const linkTtlSecs = track(DEFAULT_LINK_TTL_SECS);
+  const noAccessTerm = track(false);
+  const accessEnd = track(defaultAccessEnd());
 
   function accessDeadlineLocal(): string | null {
-    return noAccessTerm ? null : accessEnd;
+    return noAccessTerm.value ? null : accessEnd.value;
   }
 
   function buildConstraints(): TicketConstraint[] {
     const constraints: TicketConstraint[] = [];
 
-    if (reuseMode === "single") {
+    if (reuseMode.value === "single") {
       constraints.push({ type: "max_uses", max: 1 });
-    } else if (reuseMode === "limited") {
-      constraints.push({ type: "max_uses", max: Math.max(2, maxUses) });
+    } else if (reuseMode.value === "limited") {
+      constraints.push({ type: "max_uses", max: Math.max(2, maxUses.value) });
     }
 
     const deadline = accessDeadlineLocal();
@@ -81,7 +82,11 @@ export component ShareTicketsPanel(&{
   }
 
   function linkTooLong(): boolean {
-    return linkOutlivesAccess(Date.now(), linkTtlSecs, accessDeadlineLocal());
+    return linkOutlivesAccess(
+      Date.now(),
+      linkTtlSecs.value,
+      accessDeadlineLocal(),
+    );
   }
 
   function inviteStatusClass(status: TicketStatus): string {
@@ -113,21 +118,21 @@ export component ShareTicketsPanel(&{
   }
 
   function constraintBadges(): string[] {
-    const linkEnd = new Date(Date.now() + linkTtlSecs * 1000);
+    const linkEnd = new Date(Date.now() + linkTtlSecs.value * 1000);
     const badges = [
-      reuseMode === "single"
+      reuseMode.value === "single"
         ? t("reuse.single")
-        : reuseMode === "limited"
-          ? tf("details.badgeUsesMax", { count: Math.max(2, maxUses) })
+        : reuseMode.value === "limited"
+          ? tf("details.badgeUsesMax", { count: Math.max(2, maxUses.value) })
           : t("reuse.reusable"),
       tf("details.badgeLinkExpires", { date: linkEnd.toLocaleString() }),
     ];
 
     badges.push(
-      noAccessTerm || !accessEnd
+      noAccessTerm.value || !accessEnd.value
         ? t("details.badgeNoAccessTerm")
         : tf("details.badgeAccessExpires", {
-            date: new Date(accessEnd).toLocaleString(),
+            date: new Date(accessEnd.value).toLocaleString(),
           }),
     );
 
@@ -135,9 +140,9 @@ export component ShareTicketsPanel(&{
   }
 
   function issue() {
-    if (issuing || linkTooLong()) return;
+    if (read(issuing) || linkTooLong()) return;
     onIssue({
-      linkTtlSecs,
+      linkTtlSecs: linkTtlSecs.value,
       expiresAt: accessExpiresAt(accessDeadlineLocal()),
       constraints: buildConstraints(),
     });
@@ -153,26 +158,25 @@ export component ShareTicketsPanel(&{
           {t("details.createLinkIntro")}
         </p>
       </div>
-      <div
-        class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-4"
-      >
+      <div class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <label class="space-y-1">
             <span class="field-label">{t("details.reuse")}</span>
             <select
               class="field-input"
-              value={reuseMode}
+              value={reuseMode.value}
               onInput={(e) => {
-                reuseMode = (e.target as HTMLSelectElement).value as ReuseMode;
+                reuseMode.value = (e.target as HTMLSelectElement)
+                  .value as ReuseMode;
               }}
-              disabled={issuing}
+              disabled={read(issuing)}
             >
               <option value="single">{t("reuse.single")}</option>
               <option value="reusable">{t("reuse.reusable")}</option>
               <option value="limited">{t("reuse.limited")}</option>
             </select>
           </label>
-          if (reuseMode === "limited") {
+          @if (reuseMode.value === "limited") {
             <label class="space-y-1">
               <span class="field-label">{t("details.useLimit")}</span>
               <input
@@ -180,11 +184,12 @@ export component ShareTicketsPanel(&{
                 type="number"
                 min="2"
                 max="10000"
-                value={String(maxUses)}
+                value={String(maxUses.value)}
                 onInput={(e) => {
-                  maxUses = Number((e.target as HTMLInputElement).value) || 5;
+                  maxUses.value =
+                    Number((e.target as HTMLInputElement).value) || 5;
                 }}
-                disabled={issuing}
+                disabled={read(issuing)}
               />
             </label>
           }
@@ -192,13 +197,15 @@ export component ShareTicketsPanel(&{
             <span class="field-label">{t("details.linkLifetime")}</span>
             <select
               class="field-input"
-              value={String(linkTtlSecs)}
+              value={String(linkTtlSecs.value)}
               onInput={(e) => {
-                linkTtlSecs = Number((e.target as HTMLSelectElement).value);
+                linkTtlSecs.value = Number(
+                  (e.target as HTMLSelectElement).value,
+                );
               }}
-              disabled={issuing}
+              disabled={read(issuing)}
             >
-              for (const ttl of LINK_TTL_CHOICES_SECS; key ttl) {
+              @for (const ttl of LINK_TTL_CHOICES_SECS; key ttl) {
                 <option value={String(ttl)}>
                   {tf("details.linkTtlHours", { count: ttl / 3600 })}
                 </option>
@@ -208,49 +215,43 @@ export component ShareTicketsPanel(&{
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
-          <label
-            class="flex items-center gap-2 text-sm text-(--color-text-primary)"
-          >
+          <label class="flex items-center gap-2 text-sm text-(--color-text-primary)">
             <input
               type="checkbox"
-              checked={noAccessTerm}
+              checked={noAccessTerm.value}
               onInput={(e) => {
-                noAccessTerm = (e.target as HTMLInputElement).checked;
+                noAccessTerm.value = (e.target as HTMLInputElement).checked;
               }}
-              disabled={issuing}
+              disabled={read(issuing)}
             />
             <span>{t("details.noAccessTerm")}</span>
           </label>
-          if (!noAccessTerm) {
+          @if (!noAccessTerm.value) {
             <label class="block space-y-1 max-w-xs">
-              <span class="field-label">
-                {t("details.accessLifetime")}
-              </span>
+              <span class="field-label">{t("details.accessLifetime")}</span>
               <input
                 class="field-input"
                 type="datetime-local"
                 step="60"
-                value={accessEnd}
+                value={accessEnd.value}
                 onInput={(e) => {
-                  accessEnd = (e.target as HTMLInputElement).value;
+                  accessEnd.value = (e.target as HTMLInputElement).value;
                 }}
-                disabled={issuing}
+                disabled={read(issuing)}
               />
             </label>
           }
         </div>
 
-        if (linkTooLong()) {
+        @if (linkTooLong()) {
           <p class="text-xs text-(--color-danger)">
             {t("details.linkOutlivesAccess")}
           </p>
         }
 
         <div class="flex flex-wrap gap-2">
-          for (const badge of constraintBadges(); key badge) {
-            <span
-              class="px-2.5 py-1 rounded-full border border-(--color-border-strong) bg-(--color-surface-muted) text-xs font-semibold text-(--color-text-nav)"
-            >
+          @for (const badge of constraintBadges(); key badge) {
+            <span class="px-2.5 py-1 rounded-full border border-(--color-border-strong) bg-(--color-surface-muted) text-xs font-semibold text-(--color-text-nav)">
               {badge}
             </span>
           }
@@ -260,16 +261,16 @@ export component ShareTicketsPanel(&{
           <button
             class="action-secondary md:w-auto"
             onClick={issue}
-            disabled={issuing || linkTooLong()}
+            disabled={read(issuing) || linkTooLong()}
           >
-            {issuing
+            {read(issuing)
               ? t("details.creatingLink")
               : t("details.createLinkButton")}
           </button>
           <textarea
             class="block w-full min-h-24 px-3 py-2 border border-(--color-border-input) rounded-lg leading-5 bg-(--color-surface-muted) text-(--color-text-muted) placeholder-(--color-text-secondary) focus:outline-none focus:border-(--color-accent-focus) focus:ring-1 focus:ring-(--color-accent-ring) text-xs font-mono"
             readonly
-            value={ticket}
+            value={read(ticket)}
             placeholder={t("details.linkPlaceholder")}
           />
         </div>
@@ -282,59 +283,55 @@ export component ShareTicketsPanel(&{
           {t("details.invites")}
         </div>
       </div>
-      <div
-        class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4"
-      >
-        if (invites.length === 0) {
+      <div class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4">
+        @if (read(invites).length === 0) {
           <p class="text-sm text-(--color-text-muted)">
             {t("details.noInvites")}
           </p>
-        } else {
-          <ul class="space-y-2">
-            for (const invite of invites; key invite.entitlementId) {
-              <li
-                class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-(--color-modal-divider) last:border-0 pb-2 last:pb-0"
-              >
-                <div class="min-w-0">
-                  <p
-                    class="flex items-center gap-2 text-sm font-medium text-(--color-text-heading)"
-                  >
-                    <span
-                      class={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold border ${inviteStatusClass(
-                        invite.status,
-                      )}`}
+        } @else {
+          <>
+            <ul class="space-y-2">
+              @for (const invite of read(invites); key invite.entitlementId) {
+                <li class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-(--color-modal-divider) last:border-0 pb-2 last:pb-0">
+                  <div class="min-w-0">
+                    <p class="flex items-center gap-2 text-sm font-medium text-(--color-text-heading)">
+                      <span
+                        class={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold border ${inviteStatusClass(
+                          invite.status,
+                        )}`}
+                      >
+                        {t(inviteStatusKey(invite.status))}
+                      </span>
+                      <span class="text-xs text-(--color-text-muted)">
+                        {tf("details.inviteCreated", {
+                          date: new Date(invite.createdAt).toLocaleString(),
+                        })}
+                      </span>
+                    </p>
+                    <p class="text-xs text-(--color-text-muted) mt-1">
+                      {inviteDetailLine(invite)}
+                    </p>
+                  </div>
+                  @if (revokeActionKey(invite.status, invite.bound)) {
+                    <button
+                      class="action-danger disabled:opacity-50"
+                      onClick={() => onRevokeInvite(invite.entitlementId)}
+                      disabled={read(revokingInviteId) === invite.entitlementId}
                     >
-                      {t(inviteStatusKey(invite.status))}
-                    </span>
-                    <span class="text-xs text-(--color-text-muted)">
-                      {tf("details.inviteCreated", {
-                        date: new Date(invite.createdAt).toLocaleString(),
-                      })}
-                    </span>
-                  </p>
-                  <p class="text-xs text-(--color-text-muted) mt-1">
-                    {inviteDetailLine(invite)}
-                  </p>
-                </div>
-                if (revokeActionKey(invite.status, invite.bound)) {
-                  <button
-                    class="action-danger disabled:opacity-50"
-                    onClick={() => onRevokeInvite(invite.entitlementId)}
-                    disabled={revokingInviteId === invite.entitlementId}
-                  >
-                    {revokeActionLabel(invite)}
-                  </button>
-                }
-              </li>
+                      {revokeActionLabel(invite)}
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+            @if (
+              read(invites).some((invite) =>
+                revokeActionKey(invite.status, invite.bound),
+              )
+            ) {
+              <RevokeScopeNote />
             }
-          </ul>
-          if (
-            invites.some(
-              (invite) => revokeActionKey(invite.status, invite.bound),
-            )
-          ) {
-            <RevokeScopeNote />
-          }
+          </>
         }
       </div>
     </div>

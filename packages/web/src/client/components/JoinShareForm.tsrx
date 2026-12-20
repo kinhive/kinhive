@@ -3,54 +3,59 @@ import type { MountInfo } from "../api-contracts.mts";
 import { getReadOnlyMountError } from "../utils/mountUtils.mts";
 import { t, tf } from "../i18n/index.mts";
 import { formatInviteDeadline, inviteDeadlinePassed } from "../invite-meta.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 import { Modal } from "./Modal.tsrx";
 import { MountQuickSelect } from "./MountQuickSelect.tsrx";
 
 type Props = {
-  isOpen: boolean;
-  mounts: MountInfo[];
+  isOpen: Reactive<boolean>;
+  mounts: Reactive<MountInfo[]>;
   onClose: () => void;
   onJoinShare: (ticket: string, rootPath?: string) => Promise<void>;
   onPickPath?: () => Promise<string | undefined>;
 };
 
-export component JoinShareForm(&{
+export function JoinShareForm({
   isOpen,
   mounts,
   onClose,
   onJoinShare,
   onPickPath,
-}: Props) {
-  let &[ticket] = track("");
-  let &[rootPath] = track("");
-  let &[validationError] = track<string | null>(null);
-  let &[isBusy] = track(false);
+}: Props) @{
+  const ticket = track("");
+  const rootPath = track("");
+  const validationError = track<string | null>(null);
+  const isBusy = track(false);
 
   async function handleJoin() {
-    const ticketTrimmed = ticket.trim();
+    const ticketTrimmed = ticket.value.trim();
     if (!ticketTrimmed) return;
 
-    const rootPathTrimmed = rootPath.trim();
+    const rootPathTrimmed = rootPath.value.trim();
     if (rootPathTrimmed) {
-      const error = getReadOnlyMountError(rootPathTrimmed, mounts, "target");
+      const error = getReadOnlyMountError(
+        rootPathTrimmed,
+        read(mounts),
+        "target",
+      );
       if (error) {
-        validationError = error;
+        validationError.value = error;
         return;
       }
     }
 
-    validationError = null;
-    isBusy = true;
+    validationError.value = null;
+    isBusy.value = true;
     try {
       await onJoinShare(ticketTrimmed, rootPathTrimmed || undefined);
-      ticket = "";
-      rootPath = "";
-      validationError = null;
+      ticket.value = "";
+      rootPath.value = "";
+      validationError.value = null;
       onClose();
     } catch {
       // Error handling done by parent
     } finally {
-      isBusy = false;
+      isBusy.value = false;
     }
   }
 
@@ -58,8 +63,8 @@ export component JoinShareForm(&{
     if (!onPickPath) return;
     const selectedPath = await onPickPath();
     if (selectedPath) {
-      rootPath = selectedPath;
-      validationError = null;
+      rootPath.value = selectedPath;
+      validationError.value = null;
     }
   }
 
@@ -71,25 +76,30 @@ export component JoinShareForm(&{
       : tf("join.linkValidUntil", { date: deadline });
   }
 
-  <Modal title={t("join.title")} {isOpen} {onClose} busy={isBusy}>
+  <Modal
+    title={t("join.title")}
+    isOpen={isOpen}
+    onClose={onClose}
+    busy={isBusy}
+  >
     <div class="space-y-4">
       <label class="space-y-1 block">
         <span class="field-label field-required">{t("field.inviteLink")}</span>
         <textarea
           class="field-input min-h-28"
-          value={ticket}
+          value={ticket.value}
           aria-required="true"
           onInput={(e) => {
-            ticket = (e.target as HTMLTextAreaElement).value;
+            ticket.value = (e.target as HTMLTextAreaElement).value;
           }}
           placeholder={t("join.invitePlaceholder")}
-          disabled={isBusy}
+          disabled={isBusy.value}
         />
       </label>
 
-      if (deadlineLabel(ticket)) {
+      @if (deadlineLabel(ticket.value)) {
         <p class="text-sm text-(--color-text-secondary)">
-          {deadlineLabel(ticket)}
+          {deadlineLabel(ticket.value)}
         </p>
       }
 
@@ -99,18 +109,18 @@ export component JoinShareForm(&{
           <input
             class="field-input"
             type="text"
-            value={rootPath}
+            value={rootPath.value}
             onInput={(e) => {
-              rootPath = (e.target as HTMLInputElement).value;
-              validationError = null;
+              rootPath.value = (e.target as HTMLInputElement).value;
+              validationError.value = null;
             }}
             placeholder={t("join.pathPlaceholder")}
-            disabled={isBusy}
+            disabled={isBusy.value}
           />
           <button
             class="action-secondary"
             onClick={pickPath}
-            disabled={isBusy || !onPickPath}
+            disabled={isBusy.value || !onPickPath}
           >
             {t("action.choose")}
           </button>
@@ -118,18 +128,16 @@ export component JoinShareForm(&{
       </label>
 
       <MountQuickSelect
-        {mounts}
+        mounts={mounts}
         onSelectPath={(path) => {
-          rootPath = path;
-          validationError = null;
+          rootPath.value = path;
+          validationError.value = null;
         }}
       />
 
-      if (validationError) {
-        <div
-          class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
-        >
-          {validationError}
+      @if (validationError.value) {
+        <div class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)">
+          {validationError.value}
         </div>
       }
 
@@ -137,11 +145,15 @@ export component JoinShareForm(&{
         <button
           class="action-primary"
           onClick={handleJoin}
-          disabled={isBusy || !ticket.trim()}
+          disabled={isBusy.value || !ticket.value.trim()}
         >
-          {isBusy ? t("join.adding") : t("join.submit")}
+          {isBusy.value ? t("join.adding") : t("join.submit")}
         </button>
-        <button class="action-secondary" onClick={onClose} disabled={isBusy}>
+        <button
+          class="action-secondary"
+          onClick={onClose}
+          disabled={isBusy.value}
+        >
           {t("action.cancel")}
         </button>
       </div>
