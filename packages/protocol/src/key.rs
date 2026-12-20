@@ -186,6 +186,9 @@ fn take_varint(buf: &[u8]) -> Result<Option<(u64, usize)>, KeyError> {
         }
         value |= low << shift;
         if byte & 0x80 == 0 {
+            if index > 0 && byte == 0 {
+                return Err(KeyError::DecryptFailed);
+            }
             return Ok(Some((value, index + 1)));
         }
         shift += 7;
@@ -359,6 +362,8 @@ impl ContentReader {
     }
 
     /// Feeds ciphertext bytes, appending any plaintext they complete to `out`.
+    ///
+    /// The plaintext is complete only after [`ContentReader::finish`] succeeds.
     pub fn push(&mut self, bytes: &[u8], out: &mut Vec<u8>) -> Result<(), KeyError> {
         self.buf.extend_from_slice(bytes);
         self.drain(out)
@@ -397,7 +402,12 @@ impl ContentReader {
                 return Ok(());
             };
             let len = usize::try_from(len).map_err(|_| KeyError::DecryptFailed)?;
-            if !(16..=CHUNK_SIZE + 16).contains(&len) {
+            let expected_plain = if self.next_index + 1 == header.chunk_count {
+                header.total_len - u64::from(header.chunk_count - 1) * CHUNK_SIZE as u64
+            } else {
+                CHUNK_SIZE as u64
+            };
+            if len != (expected_plain + 16) as usize {
                 return Err(KeyError::DecryptFailed);
             }
             if self.buf.len() < used + len {
@@ -409,12 +419,7 @@ impl ContentReader {
                 header,
                 &self.buf[used..used + len],
             )?;
-            let expected = if self.next_index + 1 == header.chunk_count {
-                header.total_len - u64::from(header.chunk_count - 1) * CHUNK_SIZE as u64
-            } else {
-                CHUNK_SIZE as u64
-            };
-            if clear.len() as u64 != expected {
+            if clear.len() as u64 != expected_plain {
                 return Err(KeyError::DecryptFailed);
             }
             self.written += clear.len() as u64;
@@ -481,7 +486,9 @@ pub fn encrypt_content(key: &SymKey, plaintext: &[u8]) -> Result<Vec<u8>, KeyErr
 pub fn decrypt_content(key: &SymKey, ciphertext: &[u8]) -> Result<Vec<u8>, KeyError> {
     let mut reader = ContentReader::new(key);
     let mut plaintext = Vec::new();
-    reader.push(ciphertext, &mut plaintext)?;
+    for piece in ciphertext.chunks(CHUNK_SIZE + 32) {
+        reader.push(piece, &mut plaintext)?;
+    }
     reader.finish()?;
     Ok(plaintext)
 }
@@ -747,6 +754,26 @@ mod tests {
         let mut out = sealer.header();
         sealer.seal(b"short", &mut out).expect("partial");
         assert_eq!(sealer.finish(&mut out), Err(KeyError::DecryptFailed));
+    }
+
+    #[test]
+    fn content_framing_matches_a_known_answer() {
+        let key: SymKey = [7u8; 32];
+        let plaintext = b"kinhive streaming known answer";
+        let ciphertext = encrypt_content(&key, plaintext).expect("encrypt");
+        let expected = concat!(
+            "011e01012e0ab1cada92e46ec89273fd01a51622c0dacfc2971cabc57b777bf3bf2",
+            "a9b6f5b77264c179368f91c92a10933e1cc"
+        );
+        let expected: Vec<u8> = (0..expected.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&expected[i..i + 2], 16).expect("hex"))
+            .collect();
+        assert_eq!(ciphertext, expected);
+        assert_eq!(
+            decrypt_content(&key, &expected).expect("decrypt"),
+            plaintext
+        );
     }
 
     #[test]

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, anyhow, bail};
 use iroh::EndpointId;
 use iroh_blobs::Hash;
+use iroh_blobs::api::proto::BlobStatus;
 use kinhive_protocol::{
     CHUNK_SIZE, ContentReader, EntryKind, HeadAcceptance, ManifestEntry, OwnedWindow, SignedHead,
     VerifiedHead, decode_page, decode_snapshot_index, decrypt_page, page_hash, plaintext_hash,
@@ -459,13 +460,13 @@ impl SpaceV2Service {
         for reference in ciphertexts.as_slice() {
             hashes.push(reference.hash);
             let blob = Hash::from(reference.hash);
-            if !state
+            let status = state
                 .blobs
                 .blobs()
-                .has(blob)
+                .status(blob)
                 .await
-                .context("probe content blob")?
-            {
+                .context("probe content blob")?;
+            if !matches!(status, BlobStatus::Complete { size } if size == reference.size) {
                 let owner = space
                     .runtime
                     .join
@@ -473,6 +474,18 @@ impl SpaceV2Service {
                     .and_then(|join| join.owner_id())
                     .ok_or_else(|| anyhow!("space {space_id} has no owner address"))?;
                 fetch_blob(state, owner, &reference.hash).await?;
+                let status = state
+                    .blobs
+                    .blobs()
+                    .status(blob)
+                    .await
+                    .context("probe content blob")?;
+                if !matches!(status, BlobStatus::Complete { size } if size == reference.size) {
+                    bail!(
+                        "ciphertext {:02x?} is not complete in the store after fetch",
+                        reference.hash
+                    );
+                }
             }
             let mut reader = state.blobs.blobs().reader(blob);
             let mut content = ContentReader::new(key);
@@ -617,12 +630,14 @@ async fn mirror_root(state: &Arc<AppState>, space_id: &str) -> Result<PathBuf> {
     Ok(PathBuf::from(root))
 }
 
-/// Destination write through a temp file beside the target: bytes go out as
-/// they decrypt, are fsynced, and renamed over the target on commit.
+/// Destination write through a fresh temp file beside the target: bytes go out
+/// as they decrypt, the temp is fsynced and renamed over the target on commit,
+/// and dropped (removed) on any earlier exit. The temp name uses the watcher's
+/// local-only prefix, so a half-written file is never picked up.
 struct DestinationFile {
     tmp: PathBuf,
     target: PathBuf,
-    file: std::fs::File,
+    file: Option<std::fs::File>,
 }
 
 impl DestinationFile {
@@ -631,22 +646,49 @@ impl DestinationFile {
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let tmp = target.with_extension("kinhive-tmp");
-        let file = std::fs::File::create(&tmp)?;
-        Ok(Self { tmp, target, file })
+        let name = String::from_utf8(crate::sync::safe_root::next_temp_name())
+            .context("temp file name is not utf-8")?;
+        let tmp = target.with_file_name(name);
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW);
+        }
+        let file = options.open(&tmp)?;
+        Ok(Self {
+            tmp,
+            target,
+            file: Some(file),
+        })
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<()> {
-        self.file.write_all(bytes)?;
+        self.file
+            .as_mut()
+            .context("destination file is closed")?
+            .write_all(bytes)?;
         Ok(())
     }
 
-    fn commit(self) -> Result<()> {
-        let Self { tmp, target, file } = self;
+    fn commit(mut self) -> Result<()> {
+        let file = self.file.take().context("destination file is closed")?;
         file.sync_all()?;
         drop(file);
-        std::fs::rename(&tmp, &target)?;
+        if let Ok(metadata) = std::fs::symlink_metadata(&self.target)
+            && metadata.file_type().is_symlink()
+        {
+            bail!("destination path is a symlink");
+        }
+        std::fs::rename(&self.tmp, &self.target)?;
         Ok(())
+    }
+}
+
+impl Drop for DestinationFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.tmp);
     }
 }
 
