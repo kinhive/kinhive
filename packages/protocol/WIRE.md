@@ -261,28 +261,28 @@ A right that no implemented operation consumes is refused when a request tries t
 
 Every variable-length field is capped, and the cap is checked before the decoder reserves memory for the declared length. All caps below are the crate's constants.
 
-| Field                        | Bound                                                                                                                              |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Frame body                   | 16 777 216 bytes (16 MiB).                                                                                                         |
-| Certificate `tag`            | 32 bytes.                                                                                                                          |
-| Certificate `nonce`          | 32 bytes.                                                                                                                          |
-| Extension `holder_nonce`     | 32 bytes.                                                                                                                          |
-| Write scope                  | 64 entries, and at most 4 096 bytes of postcard encoding.                                                                          |
-| Plain write-scope entry      | 1 024 bytes.                                                                                                                       |
-| Write-scope path             | 16 384 bytes, at most 256 components of at most 1 020 bytes each.                                                                  |
-| Owned window                 | 5 120 bytes, body and signature included.                                                                                          |
-| Capability, line, receipt id | 16 bytes.                                                                                                                          |
-| Space id, device key, holder | 32 bytes.                                                                                                                          |
-| Publication root             | 32 bytes.                                                                                                                          |
-| Signature                    | 64 bytes.                                                                                                                          |
-| Timestamp                    | `u64` seconds since the Unix epoch.                                                                                                |
-| Window interval              | 31 622 400 seconds (twelve months, expressed as 366 days so no calendar count can exceed it).                                      |
-| Manifest head                | 32 768 bytes, certificate chain included.                                                                                          |
-| Head deny register           | 128 entries each (grant ids 16 bytes, node hashes 32 bytes).                                                                       |
-| Term-certificate device set  | 256 bytes.                                                                                                                         |
-| Manifest page                | 2 097 152 bytes encoded; at most 256 entries; meaning plaintext at most 1 048 576 bytes; storage section at most 2 048 references. |
-| Snapshot index               | 131 072 bytes; at most 2 048 pages.                                                                                                |
-| Entry path                   | 16 384 bytes.                                                                                                                      |
-| Entry ciphertext references  | 64 per entry.                                                                                                                      |
-| Content chunk                | 256 KiB of plaintext per chunk; at most 4 096 chunks per plaintext.                                                                |
-| K2 envelope ciphertext       | 64 bytes.                                                                                                                          |
+| Field                        | Bound                                                                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Frame body                   | 16 777 216 bytes (16 MiB).                                                                                                                       |
+| Certificate `tag`            | 32 bytes.                                                                                                                                        |
+| Certificate `nonce`          | 32 bytes.                                                                                                                                        |
+| Extension `holder_nonce`     | 32 bytes.                                                                                                                                        |
+| Write scope                  | 64 entries, and at most 4 096 bytes of postcard encoding.                                                                                        |
+| Plain write-scope entry      | 1 024 bytes.                                                                                                                                     |
+| Write-scope path             | 16 384 bytes, at most 256 components of at most 1 020 bytes each.                                                                                |
+| Owned window                 | 5 120 bytes, body and signature included.                                                                                                        |
+| Capability, line, receipt id | 16 bytes.                                                                                                                                        |
+| Space id, device key, holder | 32 bytes.                                                                                                                                        |
+| Publication root             | 32 bytes.                                                                                                                                        |
+| Signature                    | 64 bytes.                                                                                                                                        |
+| Timestamp                    | `u64` seconds since the Unix epoch.                                                                                                              |
+| Window interval              | 31 622 400 seconds (twelve months, expressed as 366 days so no calendar count can exceed it).                                                    |
+| Manifest head                | 32 768 bytes, certificate chain included.                                                                                                        |
+| Head deny register           | 128 entries each (grant ids 16 bytes, node hashes 32 bytes).                                                                                     |
+| Term-certificate device set  | 256 bytes.                                                                                                                                       |
+| Manifest page                | 2 097 152 bytes encoded; at most 256 entries; meaning plaintext at most 1 048 576 bytes; storage section at most 2 048 references.               |
+| Snapshot index               | 131 072 bytes; at most 2 048 pages.                                                                                                              |
+| Entry path                   | 16 384 bytes.                                                                                                                                    |
+| Entry ciphertext references  | 64 per entry.                                                                                                                                    |
+| Content chunk                | 256 KiB of plaintext per chunk; the chunk count is a `u32` with no smaller cap, so a file is bounded by the filesystem its Space is mirrored on. |
+| K2 envelope ciphertext       | 64 bytes.                                                                                                                                        |

@@ -55,8 +55,10 @@ pub const ENVELOPE_LOOKUP_TAG: &[u8] = b"kinhive/envelope-lookup/v1";
 /// Version byte of a K2 envelope.
 pub const ENVELOPE_VERSION: u8 = 1;
 
-/// Most chunks one content plaintext may be split into.
-pub const MAX_CHUNKS: usize = 4096;
+/// Most chunks one content plaintext may be split into: the chunk count field
+/// is a `u32`, so a plaintext is bounded only by the filesystem its Space is
+/// mirrored on (at most `u32::MAX` chunks of 256 KiB).
+pub const MAX_CHUNKS: usize = u32::MAX as usize;
 
 /// Largest ciphertext body of one K2 envelope (a key plus its tag).
 pub const MAX_ENVELOPE_CIPHERTEXT: usize = 64;
