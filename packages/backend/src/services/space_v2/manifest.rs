@@ -46,11 +46,40 @@ impl SpaceV2Service {
     /// tombstones; a path with empty content becomes a written-empty entry (a
     /// present file with no blob), never a tombstone. An unchanged snapshot
     /// signs nothing: one head per sequenced change.
+    ///
+    /// A pass that fails after sealing content leaves those blobs unreferenced;
+    /// they are staged for reclaim so a later sweep can free them.
     pub async fn sequence_snapshot(
         state: &Arc<AppState>,
         space_id: &str,
         files: &[SnapshotFile],
         now: u64,
+    ) -> Result<SequenceOutcome> {
+        let mut stored_content = Vec::new();
+        let outcome =
+            Self::sequence_snapshot_pass(state, space_id, files, now, &mut stored_content).await;
+        if outcome.is_err() {
+            for hash in stored_content {
+                if let Err(err) =
+                    SpaceV2Service::stage_release(&state.space_v2, state, space_id, &[hash]).await
+                {
+                    tracing::warn!(
+                        space_id = %space_id,
+                        error = %err,
+                        "failed to stage an abandoned content blob for reclaim"
+                    );
+                }
+            }
+        }
+        outcome
+    }
+
+    async fn sequence_snapshot_pass(
+        state: &Arc<AppState>,
+        space_id: &str,
+        files: &[SnapshotFile],
+        now: u64,
+        stored_content: &mut Vec<[u8; 32]>,
     ) -> Result<SequenceOutcome> {
         let service = &state.space_v2;
         let keys = service
@@ -122,6 +151,7 @@ impl SpaceV2Service {
                 )
                 .await
                 .with_context(|| format!("seal {}", file.source.display()))?;
+                stored_content.push(hash);
                 ManifestEntry::file(
                     file.path.as_bytes().to_vec(),
                     size,
@@ -614,7 +644,7 @@ async fn hash_stream(file: &mut tokio::fs::File) -> Result<(u64, [u8; 32])> {
 /// aborted unless the file still hashes to `plaintext_hash` and keeps the
 /// `before` fingerprint when its last chunk is read.
 async fn store_encrypted_content(
-    state: &AppState,
+    state: &Arc<AppState>,
     space_id: &str,
     source: tokio::fs::File,
     key: &SymKey,
@@ -639,10 +669,17 @@ async fn store_encrypted_content(
         .context("store encrypted content");
     let produced = producer.await.context("content encrypt task panicked")?;
     let tag = stored?;
-    let (digest, blob_len) = produced?;
     let hash: [u8; 32] = *tag.hash().as_bytes();
     drop(tag);
+    let (digest, blob_len) = match produced {
+        Ok(finished) => finished,
+        Err(err) => {
+            discard_content_blob(state, space_id, hash).await;
+            return Err(err);
+        }
+    };
     if digest != hash {
+        discard_content_blob(state, space_id, hash).await;
         bail!("stored content hash differs from the sealed content digest");
     }
     state
@@ -652,20 +689,64 @@ async fn store_encrypted_content(
     Ok((hash, blob_len))
 }
 
+/// Stages a complete content blob that ended up unreferenced for reclaim; the
+/// sweep still keeps it while anything live references the hash.
+async fn discard_content_blob(state: &Arc<AppState>, space_id: &str, hash: [u8; 32]) {
+    if let Err(err) = SpaceV2Service::stage_release(&state.space_v2, state, space_id, &[hash]).await
+    {
+        tracing::warn!(
+            space_id = %space_id,
+            error = %err,
+            "failed to stage a discarded content blob for reclaim"
+        );
+    }
+}
+
 /// Reads the plaintext in chunk-size pieces, seals each, and feeds the framed
 /// ciphertext to the blob import stream; returns the ciphertext digest and size.
 ///
-/// The final chunk is held back until the source is confirmed unchanged: the
-/// same fingerprint, EOF at `total_len` and a plaintext hash equal to the
-/// `expected_plaintext_hash` the content key was derived from. On any mismatch
-/// the stream receives an error item, so the store discards the import.
+/// Any failure after the header went out sends an error item down the stream,
+/// so the store discards the import instead of committing a truncated blob.
 async fn encrypt_file(
-    mut file: tokio::fs::File,
+    file: tokio::fs::File,
     sealer: ContentSealer,
     total_len: u64,
     expected_plaintext_hash: [u8; 32],
     before: FileFingerprint,
     tx: tokio::sync::mpsc::Sender<std::io::Result<bytes::Bytes>>,
+) -> Result<([u8; 32], u64)> {
+    match encrypt_file_inner(
+        file,
+        sealer,
+        total_len,
+        expected_plaintext_hash,
+        before,
+        &tx,
+    )
+    .await
+    {
+        Ok(finished) => Ok(finished),
+        Err(err) => {
+            let _ = tx
+                .send(Err(std::io::Error::other(format!("{err:#}"))))
+                .await;
+            Err(err)
+        }
+    }
+}
+
+/// The sealing pass of [`encrypt_file`]; the wrapper owns the error item.
+///
+/// The final chunk is held back until the source is confirmed unchanged: the
+/// same fingerprint, EOF at `total_len` and a plaintext hash equal to the
+/// `expected_plaintext_hash` the content key was derived from.
+async fn encrypt_file_inner(
+    mut file: tokio::fs::File,
+    sealer: ContentSealer,
+    total_len: u64,
+    expected_plaintext_hash: [u8; 32],
+    before: FileFingerprint,
+    tx: &tokio::sync::mpsc::Sender<std::io::Result<bytes::Bytes>>,
 ) -> Result<([u8; 32], u64)> {
     let mut sealer = Some(sealer);
     let mut seal_hasher = blake3::Hasher::new();
@@ -710,11 +791,6 @@ async fn encrypt_file(
         && file.read(&mut eof_probe).await? == 0
         && *plaintext_hasher.finalize().as_bytes() == expected_plaintext_hash;
     if !stable {
-        let _ = tx
-            .send(Err(std::io::Error::other(
-                "source file changed while it was sealed",
-            )))
-            .await;
         bail!("source file changed while it was sealed");
     }
     if let Some(sealed) = final_frame

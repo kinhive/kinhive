@@ -1649,3 +1649,29 @@ async fn v2_live_set_does_not_read_documents() {
     assert_eq!(live.len(), 1);
     assert!(live.contains(&Hash::from(hash)));
 }
+
+#[tokio::test]
+async fn a_failed_sequence_pass_stages_its_blob_for_reclaim() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-failed-pass").await.unwrap();
+    let mut missing = file("b.bin", b"never read");
+    missing.source = std::path::PathBuf::from("/nonexistent/kinhive-v2-source.bin");
+    let result = sequence(
+        &owner,
+        &space_id,
+        &[file("a.bin", b"already sealed"), missing],
+    )
+    .await;
+    assert!(result.is_err(), "the missing source fails the pass");
+    let staged = owner
+        .state
+        .mirror_state
+        .list_pending_reclaims(&space_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        staged.len(),
+        1,
+        "the blob sealed before the failure is staged for reclaim: {staged:?}"
+    );
+}
