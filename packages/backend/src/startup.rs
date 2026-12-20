@@ -178,6 +178,10 @@ pub async fn create_app_from_endpoint(
     let blobs_dir = data_dir.join("blobs");
     let mut blob_options = iroh_blobs::store::fs::options::Options::new(&blobs_dir);
     blob_options.gc = Some(blob_reclaim.gc_config());
+    // An aborted import (for example the sequencer aborting a source that
+    // changed mid-seal) leaves its partial temp file behind: iroh-blobs
+    // returns the error without removing it.
+    sweep_blob_temp(&blob_options.path.temp_path);
     let fs_store = FsStore::load_with_opts(blobs_dir.join("blobs.db"), blob_options).await?;
     let blobs_store: BlobsStore = fs_store.into();
 
@@ -560,9 +564,40 @@ pub(crate) async fn shutdown_signal() -> std::io::Result<()> {
     }
 }
 
+/// Removes leftover temp files from the blob store's temp directory.
+fn sweep_blob_temp(temp_path: &Path) {
+    let Ok(entries) = std::fs::read_dir(temp_path) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_file() || file_type.is_symlink() {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{load_or_create_secret_key, parse_bind_port, parse_stats_port, stats_bind_hosts};
+
+    /// Leftover blob-store temp files (a failed import) are swept at startup.
+    #[test]
+    fn sweep_blob_temp_removes_leftover_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let temp = dir.path().join("blobs").join("temp");
+        std::fs::create_dir_all(&temp).unwrap();
+        std::fs::write(temp.join("leftover.temp"), b"partial").unwrap();
+        std::fs::create_dir_all(temp.join("keep-dir")).unwrap();
+
+        super::sweep_blob_temp(&temp);
+        super::sweep_blob_temp(&dir.path().join("blobs").join("missing"));
+
+        assert!(!temp.join("leftover.temp").exists());
+        assert!(temp.join("keep-dir").exists());
+    }
 
     /// The control-plane listeners default to dual-stack loopback.
     /// Spec: specs/operator-auth.md § "Network Binding" [OPAUTH-007]
