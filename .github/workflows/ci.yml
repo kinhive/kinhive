@@ -67,6 +67,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
+          check-latest: true
           cache: pnpm
 
       - name: Setup Rust
@@ -127,6 +128,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
+          check-latest: true
           cache: pnpm
 
       - name: Setup Rust
@@ -227,6 +229,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
+          check-latest: true
           cache: pnpm
 
       # The verdict decides whether the compile happens at all, so prove the
@@ -314,6 +317,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
+          check-latest: true
           cache: pnpm
 
       - name: Setup Rust
@@ -517,6 +521,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
+          check-latest: true
           cache: pnpm
 
       - name: Setup Rust
