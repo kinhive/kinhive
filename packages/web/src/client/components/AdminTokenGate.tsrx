@@ -5,15 +5,15 @@ import {
 } from "../utils/adminToken.mts";
 import { t } from "../i18n/index.mts";
 
-export component AdminTokenGate() {
-  let &[token] = track("");
-  let &[busy] = track(false);
-  const &[rejected] = track(consumeAdminTokenRejected());
+export function AdminTokenGate() @{
+  const token = track("");
+  const busy = track(false);
+  const rejected = track(consumeAdminTokenRejected());
 
   function unlock() {
-    const trimmed = token.trim();
+    const trimmed = token.value.trim();
     if (!trimmed) return;
-    busy = true;
+    busy.value = true;
     setAdminToken(trimmed);
     globalThis.location?.reload?.();
   }
@@ -34,11 +34,9 @@ export component AdminTokenGate() {
         </h1>
       </div>
 
-      <p class="text-sm text-(--color-text-label)">
-        {t("admin.body")}
-      </p>
+      <p class="text-sm text-(--color-text-label)">{t("admin.body")}</p>
 
-      if (rejected) {
+      @if (rejected.value) {
         <p
           role="alert"
           class="rounded-xl border border-(--color-danger-border) bg-(--color-danger-bg) p-3 text-sm text-(--color-danger)"
@@ -53,16 +51,20 @@ export component AdminTokenGate() {
           <input
             class="field-input"
             type="password"
-            value={token}
+            value={token.value}
             onInput={(e) => {
-              token = (e.target as HTMLInputElement).value;
+              token.value = (e.target as HTMLInputElement).value;
             }}
             placeholder={t("admin.placeholder")}
-            disabled={busy}
+            disabled={busy.value}
           />
         </label>
 
-        <button type="submit" class="action-secondary w-full" disabled={busy}>
+        <button
+          type="submit"
+          class="action-secondary w-full"
+          disabled={busy.value}
+        >
           {t("admin.unlock")}
         </button>
       </form>

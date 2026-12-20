@@ -1,5 +1,6 @@
 import type { SyncProgress } from "../api-contracts.mts";
 import { t } from "../i18n/index.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 
 function phaseLabel(phase: string): string {
   switch (phase) {
@@ -14,9 +15,10 @@ function phaseLabel(phase: string): string {
     case "error":
       return t("sync.error");
     default:
-      return phase.split("-").map(
-        (word) => word.charAt(0).toUpperCase() + word.slice(1),
-      ).join(" ");
+      return phase
+        .split("-")
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" ");
   }
 }
 
@@ -33,96 +35,98 @@ function progressPct(p: SyncProgress): number | null {
   return null;
 }
 
-export component ShareSyncStatus(&{
+function stateClass(progress: SyncProgress): string {
+  return progress.isError
+    ? "border-(--color-danger-border) bg-(--color-danger-bg)"
+    : progress.phase === "completed"
+      ? "border-(--color-success-border) bg-(--color-success-bg)"
+      : "border-(--color-modal-divider) bg-(--color-modal-subtle)";
+}
+
+export function ShareSyncStatus({
   progress,
 }: {
-  progress: SyncProgress | null;
-}) {
-  if (progress) {
-    const pct = progressPct(progress);
-    const stateClass =
-      progress.isError
-        ? "border-(--color-danger-border) bg-(--color-danger-bg)"
-        : progress.phase === "completed"
-          ? "border-(--color-success-border) bg-(--color-success-bg)"
-          : "border-(--color-modal-divider) bg-(--color-modal-subtle)";
+  progress: Reactive<SyncProgress | null>;
+}) @{
+  function p(): SyncProgress | null {
+    return read(progress);
+  }
 
-    <div class={`border rounded-xl p-4 space-y-2 text-sm ${stateClass}`}>
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2">
-            <span
-              class={`inline-flex w-2.5 h-2.5 rounded-full ${
-                progress.isError
+  <>
+    @if (p()) {
+      <div
+        class={`border rounded-xl p-4 space-y-2 text-sm ${stateClass(p()!)}`}
+      >
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span
+                class={`inline-flex w-2.5 h-2.5 rounded-full ${
+                  p()!.isError
+                    ? "bg-(--color-danger)"
+                    : p()!.phase === "completed"
+                      ? "bg-(--color-success)"
+                      : "bg-(--color-accent)"
+                }`}
+              />
+              <span
+                class={`font-semibold ${
+                  p()!.isError
+                    ? "text-(--color-danger)"
+                    : p()!.phase === "completed"
+                      ? "text-(--color-success)"
+                      : "text-(--color-text-primary)"
+                }`}
+              >
+                {statusLabel(p()!)}
+              </span>
+            </div>
+            <p class="text-xs text-(--color-text-secondary) mt-1">
+              {phaseLabel(p()!.phase)}
+            </p>
+          </div>
+          @if (p()!.totalItems != null) {
+            <span class="text-(--color-text-secondary) text-xs tabular-nums">
+              {`${p()!.processedItems}/${p()!.totalItems}`}
+            </span>
+          } @else if (p()!.processedItems > 0) {
+            <span class="text-(--color-text-secondary) text-xs tabular-nums">
+              {`${p()!.processedItems} ${t("sync.items")}`}
+            </span>
+          }
+        </div>
+        @if (progressPct(p()!) != null) {
+          <div class="w-full bg-(--color-modal-inset) rounded-full h-1.5 overflow-hidden">
+            <div
+              class={`h-full rounded-full transition-all ${
+                p()!.isError
                   ? "bg-(--color-danger)"
-                  : progress.phase === "completed"
+                  : p()!.phase === "completed"
                     ? "bg-(--color-success)"
                     : "bg-(--color-accent)"
               }`}
+              style={`width: ${progressPct(p()!)}%`}
             />
-            <span
-              class={`font-semibold ${
-                progress.isError
-                  ? "text-(--color-danger)"
-                  : progress.phase === "completed"
-                    ? "text-(--color-success)"
-                    : "text-(--color-text-primary)"
-              }`}
-            >
-              {statusLabel(progress)}
-            </span>
           </div>
-          <p class="text-xs text-(--color-text-secondary) mt-1">
-            {phaseLabel(progress.phase)}
-          </p>
-        </div>
-        if (progress.totalItems != null) {
-          <span class="text-(--color-text-secondary) text-xs tabular-nums">
-            {`${progress.processedItems}/${progress.totalItems}`}
-          </span>
-        } else if (progress.processedItems > 0) {
-          <span class="text-(--color-text-secondary) text-xs tabular-nums">
-            {`${progress.processedItems} ${t("sync.items")}`}
-          </span>
+        }
+        @if (p()!.message) {
+          <div class="text-(--color-text-secondary) text-xs">
+            {p()!.message}
+          </div>
         }
       </div>
-      if (pct != null) {
-        <div
-          class="w-full bg-(--color-modal-inset) rounded-full h-1.5 overflow-hidden"
-        >
-          <div
-            class={`h-full rounded-full transition-all ${
-              progress.isError
-                ? "bg-(--color-danger)"
-                : progress.phase === "completed"
-                  ? "bg-(--color-success)"
-                  : "bg-(--color-accent)"
-            }`}
-            style={`width: ${pct}%`}
-          />
-        </div>
-      }
-      if (progress.message) {
-        <div class="text-(--color-text-secondary) text-xs">
-          {progress.message}
-        </div>
-      }
-    </div>
-  }
+    }
 
-  <div
-    class="border border-(--color-modal-divider) bg-(--color-modal-subtle) rounded-xl p-4 space-y-1 text-sm"
-  >
-    <div class="flex items-center gap-2">
-      <span
-        class="inline-flex w-2.5 h-2.5 rounded-full bg-(--color-text-muted)"
-      />
-      <span class="font-semibold text-(--color-text-primary)">
-        {t("sync.waiting")}
-      </span>
+    <div class="border border-(--color-modal-divider) bg-(--color-modal-subtle) rounded-xl p-4 space-y-1 text-sm">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex w-2.5 h-2.5 rounded-full bg-(--color-text-muted)" />
+        <span class="font-semibold text-(--color-text-primary)">
+          {t("sync.waiting")}
+        </span>
+      </div>
+      <p class="text-xs text-(--color-text-secondary)">
+        {t("sync.waitingBody")}
+      </p>
     </div>
-    <p class="text-xs text-(--color-text-secondary)">
-      {t("sync.waitingBody")}
-    </p>
-  </div>
+  </>
 }

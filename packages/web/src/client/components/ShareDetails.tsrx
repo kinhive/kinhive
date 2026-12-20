@@ -13,6 +13,7 @@ import type {
 } from "../api-contracts.mts";
 import { startPolling } from "../utils/polling.mts";
 import { t, tf } from "../i18n/index.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 import { Modal } from "./Modal.tsrx";
 import { ShareSyncStatus } from "./ShareSyncStatus.tsrx";
 import { SharePeerList } from "./SharePeerList.tsrx";
@@ -28,159 +29,172 @@ import type { ShareSelection } from "../api-contracts.mts";
 const TERMINAL_PHASES = new Set(["completed", "error"]);
 
 /**
- * Share detail panel for one Space: tickets, peers, conflicts and sync status.
+ * Share detail panel for one Space: tickets, peers.value, conflicts.value and sync status.
  *
- * Owns the server state and the API calls; the ticket form, the peer list and
+ * Owns the server state and the API calls; the ticket.value form, the peer list and
  * the conflict list are presentational child components that report the action
  * the user chose and leave the request to this component. Sync progress is
  * polled while a transfer is active, and server data is fetched per open and
  * not cached here.
  */
-export component ShareDetails(&{
+export function ShareDetails({
   shareId,
   mounts,
   onClose,
   onShareRemoved,
   onTicketIssued,
 }: {
-  shareId: string;
-  mounts: MountInfo[];
+  shareId: Reactive<string>;
+  mounts: Reactive<MountInfo[]>;
   onClose: () => void;
   onShareRemoved?: () => void;
   onTicketIssued?: () => void | Promise<void>;
-}) {
-  let &[share] = track<Share | null>(null);
-  let &[loading] = track(true);
-  let &[error] = track<string | null>(null);
-  let &[ticket] = track<string>("");
-  let &[copiedTicket] = track(false);
-  let &[copiedFolderId] = track(false);
-  let &[syncProgress] = track<SyncProgress | null>(null);
-  let &[peers] = track<SharePeer[]>([]);
-  let &[conflicts] = track<SyncConflictRecord[]>([]);
-  let &[invites] = track<InviteListItem[]>([]);
-  let &[revokingInviteId] = track<string | null>(null);
-  let &[issuing] = track(false);
+}) @{
+  const share = track<Share | null>(null);
+  const loading = track(true);
+  const error = track<string | null>(null);
+  const ticket = track<string>("");
+  const copiedTicket = track(false);
+  const copiedFolderId = track(false);
+  const syncProgress = track<SyncProgress | null>(null);
+  const peers = track<SharePeer[]>([]);
+  const conflicts = track<SyncConflictRecord[]>([]);
+  const invites = track<InviteListItem[]>([]);
+  const revokingInviteId = track<string | null>(null);
+  const issuing = track(false);
+  const modalTitle = track(() => share.value?.name || t("details.title"));
+  const modalBusy = track(() => issuing.value || removing.value);
   let peerLoadSeq = 0;
-  let &[showRemoveConfirm] = track(false);
-  let &[showPurgeConfirm] = track(false);
-  let &[removing] = track(false);
-  let &[trustCapsByPeer] = track<Record<string, SpaceTrustValues>>({});
-  let &[trustBusyPeerId] = track<string | null>(null);
-  let &[selection] = track<ShareSelection | null>(null);
-  let &[selectionDraft] = track<string>("");
-  let &[selectionSaving] = track(false);
-  let &[selectionNotice] = track<string | null>(null);
+  const showRemoveConfirm = track(false);
+  const showPurgeConfirm = track(false);
+  const removing = track(false);
+  const trustCapsByPeer = track<Record<string, SpaceTrustValues>>({});
+  const trustBusyPeerId = track<string | null>(null);
+  const selection = track<ShareSelection | null>(null);
+  const selectionDraft = track<string>("");
+  const selectionSaving = track(false);
+  const selectionNotice = track<string | null>(null);
 
   async function loadPeers() {
     const seq = ++peerLoadSeq;
     try {
-      const nextPeers = await apiDataClient.listSharePeers(shareId);
+      const nextPeers = await apiDataClient.listSharePeers(read(shareId));
       if (seq === peerLoadSeq) {
-        peers = nextPeers;
+        peers.value = nextPeers;
       }
     } catch {
       if (seq === peerLoadSeq) {
-        peers = [];
+        peers.value = [];
       }
     }
   }
 
   async function loadTrustCaps() {
     try {
-      const grants = await apiDataClient.listTrustGrants() as OutgoingTrustGrant[];
-      trustCapsByPeer = grants.filter(
-        (grant) => grant.spaceId === shareId,
-      ).reduce<Record<string, SpaceTrustValues>>((acc, grant) => {
-        acc[grant.granteeNodeId] = {
-          canDiscover: grant.canDiscover,
-          canSyncFrom: grant.canSyncFrom,
-        };
-        return acc;
-      }, {});
+      const grants =
+        (await apiDataClient.listTrustGrants()) as OutgoingTrustGrant[];
+      trustCapsByPeer.value = grants
+        .filter((grant) => grant.spaceId === read(shareId))
+        .reduce<Record<string, SpaceTrustValues>>((acc, grant) => {
+          acc[grant.granteeNodeId] = {
+            canDiscover: grant.canDiscover,
+            canSyncFrom: grant.canSyncFrom,
+          };
+          return acc;
+        }, {});
     } catch {
       // Trust caps are optional UI — silently fall back to empty.
     }
   }
 
   async function changeTrustCaps(peerId: string, next: SpaceTrustValues) {
-    const previous = trustCapsByPeer[peerId];
+    const previous = trustCapsByPeer.value[peerId];
     // Optimistic update for snappy UI.
-    trustCapsByPeer = { ...trustCapsByPeer, [peerId]: next };
-    trustBusyPeerId = peerId;
-    error = null;
+    trustCapsByPeer.value = { ...trustCapsByPeer.value, [peerId]: next };
+    trustBusyPeerId.value = peerId;
+    error.value = null;
     try {
       const noneGranted = !next.canDiscover && !next.canSyncFrom;
       if (noneGranted) {
         await apiDataClient.revokeTrust({
           granteeNodeId: peerId,
-          spaceId: shareId,
+          spaceId: read(shareId),
         });
-        const { [peerId]: _omit, ...rest } = trustCapsByPeer;
-        trustCapsByPeer = rest;
+        const { [peerId]: _omit, ...rest } = trustCapsByPeer.value;
+        trustCapsByPeer.value = rest;
       } else {
         await apiDataClient.grantTrust({
           granteeNodeId: peerId,
-          spaceId: shareId,
+          spaceId: read(shareId),
           canDiscover: next.canDiscover,
           canSyncFrom: next.canSyncFrom,
         });
       }
     } catch (e) {
-      error = (e as Error).message;
+      error.value = (e as Error).message;
       // Roll back on failure.
       if (previous) {
-        trustCapsByPeer = { ...trustCapsByPeer, [peerId]: previous };
+        trustCapsByPeer.value = {
+          ...trustCapsByPeer.value,
+          [peerId]: previous,
+        };
       } else {
-        const { [peerId]: _omit, ...rest } = trustCapsByPeer;
-        trustCapsByPeer = rest;
+        const { [peerId]: _omit, ...rest } = trustCapsByPeer.value;
+        trustCapsByPeer.value = rest;
       }
     } finally {
-      trustBusyPeerId = null;
+      trustBusyPeerId.value = null;
     }
   }
 
   async function loadConflicts() {
     try {
-      conflicts = await apiDataClient.listShareConflicts(shareId);
+      conflicts.value = await apiDataClient.listShareConflicts(read(shareId));
     } catch {
-      conflicts = [];
+      conflicts.value = [];
     }
   }
 
   async function loadSelection() {
     try {
-      const next = await apiDataClient.getShareSelection(shareId);
-      selection = next;
-      selectionDraft = next.text;
+      const next = await apiDataClient.getShareSelection(read(shareId));
+      selection.value = next;
+      selectionDraft.value = next.text;
     } catch {
       // A joined Space whose root is not materialized yet has no selection to
       // read; the pane states that instead of this component inventing a file.
-      selection = null;
-      selectionDraft = "";
+      selection.value = null;
+      selectionDraft.value = "";
     }
   }
 
   async function saveSelection() {
-    if (selectionSaving) return;
-    selectionSaving = true;
-    selectionNotice = null;
-    error = null;
+    if (selectionSaving.value) return;
+    selectionSaving.value = true;
+    selectionNotice.value = null;
+    error.value = null;
     try {
-      const res = await apiDataClient.putShareSelection(shareId, {
-        text: selectionDraft,
+      const res = await apiDataClient.putShareSelection(read(shareId), {
+        text: selectionDraft.value,
       });
-      selection = res.selection;
-      selectionDraft = res.selection.text;
+      selection.value = res.selection;
+      selectionDraft.value = res.selection.text;
       const first = [...res.newlySelected, ...res.newlyDeselected].slice(0, 3);
-      selectionNotice = [tf("selection.saved", {
+      selectionNotice.value = [
+        tf("selection.saved", {
           selected: res.newlySelected.length,
           deselected: res.newlyDeselected.length,
-        }), first.length > 0 ? tf("selection.savedPaths", { paths: first.join(", ") }) : ""].filter((part) => part !== "").join(" ");
+        }),
+        first.length > 0
+          ? tf("selection.savedPaths", { paths: first.join(", ") })
+          : "",
+      ]
+        .filter((part) => part !== "")
+        .join(" ");
     } catch (e) {
-      error = (e as Error).message;
+      error.value = (e as Error).message;
     } finally {
-      selectionSaving = false;
+      selectionSaving.value = false;
     }
   }
 
@@ -191,63 +205,68 @@ export component ShareDetails(&{
   ) {
     try {
       await apiDataClient.resolveConflict({
-        shareId,
+        shareId: read(shareId),
         relativePath,
         kind,
         strategy,
       });
     } catch (e) {
-      error = (e as Error).message;
+      error.value = (e as Error).message;
     } finally {
       await loadConflicts();
     }
   }
 
-  async function resolveAllConflicts(strategy: ConflictResolveInput["strategy"]) {
+  async function resolveAllConflicts(
+    strategy: ConflictResolveInput["strategy"],
+  ) {
     try {
-      await apiDataClient.resolveAllConflicts({ shareId, strategy });
+      await apiDataClient.resolveAllConflicts({
+        shareId: read(shareId),
+        strategy,
+      });
     } catch (e) {
-      error = (e as Error).message;
+      error.value = (e as Error).message;
     } finally {
       await loadConflicts();
     }
   }
 
   async function loadShare() {
-    loading = true;
-    error = null;
+    loading.value = true;
+    error.value = null;
     try {
       const shares = await apiDataClient.listShares();
-      share = shares.find((s) => s.id === shareId) ?? null;
+      share.value = shares.find((s) => s.id === read(shareId)) ?? null;
       // Only a joined (Read) Space mirrors a subset here, so only it carries a
-      // download selection. Fetching one for an owned Space would ask for a
+      // download selection.value. Fetching one for an owned Space would ask for a
       // mirror root that cannot exist.
-      if (share?.capability === "Read") {
+      if (share.value?.capability === "Read") {
         await loadSelection();
       } else {
-        selection = null;
-        selectionDraft = "";
+        selection.value = null;
+        selectionDraft.value = "";
       }
     } catch (e) {
-      error = (e as Error).message;
+      error.value = (e as Error).message;
     } finally {
-      loading = false;
+      loading.value = false;
     }
   }
 
   async function refreshShareSilent() {
     try {
       const shares = await apiDataClient.listShares();
-      share = shares.find((s) => s.id === shareId) ?? null;
+      share.value = shares.find((s) => s.id === read(shareId)) ?? null;
     } catch (e) {
-      error = (e as Error).message;
+      error.value = (e as Error).message;
     }
   }
 
   async function pollSyncProgress() {
     try {
-      const progress = await apiDataClient.getShareSyncProgress(shareId);
-      syncProgress = progress;
+      const progress = await apiDataClient.getShareSyncProgress(read(shareId));
+      syncProgress.value = progress;
     } catch {
       // Sync progress is optional until a folder has synced at least once.
     }
@@ -255,9 +274,9 @@ export component ShareDetails(&{
 
   async function revokePeer(peerId: string) {
     try {
-      await apiDataClient.revokeSharePeer(peerId, shareId);
+      await apiDataClient.revokeSharePeer(peerId, read(shareId));
     } catch (e) {
-      error = (e as Error).message;
+      error.value = (e as Error).message;
     } finally {
       await loadPeers();
     }
@@ -268,9 +287,13 @@ export component ShareDetails(&{
     capability: "Read" | "Write",
   ) {
     try {
-      await apiDataClient.updatePeerGrant({ peerId, shareId, capability });
+      await apiDataClient.updatePeerGrant({
+        peerId,
+        shareId: read(shareId),
+        capability,
+      });
     } catch (e) {
-      error = (e as Error).message;
+      error.value = (e as Error).message;
     } finally {
       await loadPeers();
     }
@@ -278,55 +301,55 @@ export component ShareDetails(&{
 
   async function loadInvites() {
     try {
-      invites = await apiRestClient.listInvites(shareId);
+      invites.value = await apiRestClient.listInvites(read(shareId));
     } catch {
       // The invite list is optional detail: the panel stays usable without it.
-      invites = [];
+      invites.value = [];
     }
   }
 
   async function revokeInvite(entitlementId: string) {
-    if (revokingInviteId) return;
-    revokingInviteId = entitlementId;
-    error = null;
+    if (revokingInviteId.value) return;
+    revokingInviteId.value = entitlementId;
+    error.value = null;
     try {
       await apiDataClient.revokeEntitlement(entitlementId);
     } catch (e) {
-      error = (e as Error).message;
+      error.value = (e as Error).message;
     } finally {
-      revokingInviteId = null;
+      revokingInviteId.value = null;
       await loadInvites();
     }
   }
 
   async function issueTicket(request: TicketIssueRequest) {
-    if (issuing) return;
-    issuing = true;
-    error = null;
+    if (issuing.value) return;
+    issuing.value = true;
+    error.value = null;
     try {
       const res = await apiDataClient.createInvite({
-        spaceId: shareId,
+        spaceId: read(shareId),
         linkTtlSecs: request.linkTtlSecs,
         expiresAt: request.expiresAt,
         constraints: request.constraints,
       });
-      ticket = res.invite;
+      ticket.value = res.invite;
       await loadInvites();
       await onTicketIssued?.();
     } catch (e) {
-      error = (e as Error).message;
+      error.value = (e as Error).message;
     } finally {
-      issuing = false;
+      issuing.value = false;
     }
   }
 
   async function copyTicket() {
-    if (!ticket) return;
+    if (!ticket.value) return;
     try {
-      await navigator.clipboard.writeText(ticket);
-      copiedTicket = true;
+      await navigator.clipboard.writeText(ticket.value);
+      copiedTicket.value = true;
       setTimeout(() => {
-        copiedTicket = false;
+        copiedTicket.value = false;
       }, 2000);
     } catch (e) {
       console.error("Failed to copy", e);
@@ -335,10 +358,10 @@ export component ShareDetails(&{
 
   async function copyFolderId() {
     try {
-      await navigator.clipboard.writeText(share?.id || shareId);
-      copiedFolderId = true;
+      await navigator.clipboard.writeText(share.value?.id || read(shareId));
+      copiedFolderId.value = true;
       setTimeout(() => {
-        copiedFolderId = false;
+        copiedFolderId.value = false;
       }, 2000);
     } catch (e) {
       console.error("Failed to copy", e);
@@ -354,20 +377,20 @@ export component ShareDetails(&{
   }
 
   async function submitRemoval(purge: boolean) {
-    removing = true;
-    error = null;
+    removing.value = true;
+    error.value = null;
     try {
-      await apiDataClient.removeShare({ shareId, purge });
-      showRemoveConfirm = false;
-      showPurgeConfirm = false;
-      removing = false;
+      await apiDataClient.removeShare({ shareId: read(shareId), purge });
+      showRemoveConfirm.value = false;
+      showPurgeConfirm.value = false;
+      removing.value = false;
       if (onShareRemoved) {
         onShareRemoved();
       }
       onClose();
     } catch (e) {
-      error = (e as Error).message;
-      removing = false;
+      error.value = (e as Error).message;
+      removing.value = false;
     }
   }
 
@@ -382,7 +405,7 @@ export component ShareDetails(&{
     const stopFast = startPolling(() => {
       refreshShareSilent();
       loadPeers();
-      const p = syncProgress;
+      const p = syncProgress.value;
       if (!p || !TERMINAL_PHASES.has(p.phase)) {
         pollSyncProgress();
       }
@@ -400,10 +423,10 @@ export component ShareDetails(&{
   });
 
   <Modal
-    title={share?.name || t("details.title")}
+    title={modalTitle}
     isOpen={true}
-    {onClose}
-    busy={issuing || removing}
+    onClose={onClose}
+    busy={modalBusy}
     wide={true}
   >
     <p class="text-sm text-(--color-text-secondary) mb-4">
@@ -411,58 +434,48 @@ export component ShareDetails(&{
     </p>
 
     <div>
-      if (loading) {
+      @if (loading.value) {
         <div class="text-center py-12 text-(--color-text-muted)">
           {t("details.loading")}
         </div>
-      } else {
+      } @else {
         <div class="space-y-6">
-          if (error) {
-            <div
-              class="bg-(--color-danger-bg) border border-(--color-danger-border) text-(--color-danger) p-4 rounded-xl text-sm"
-            >
-              {error}
+          @if (error.value) {
+            <div class="bg-(--color-danger-bg) border border-(--color-danger-border) text-(--color-danger) p-4 rounded-xl text-sm">
+              {error.value}
             </div>
           }
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div
-              class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
-            >
+            <div class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4">
               <p class="field-label">{t("details.folderId")}</p>
-              <p
-                class="font-mono text-xs text-(--color-text-muted) break-all mt-2"
-              >
-                {share?.id || shareId}
+              <p class="font-mono text-xs text-(--color-text-muted) break-all mt-2">
+                {share.value?.id || read(shareId)}
               </p>
               <button class="btn btn-ghost text-xs mt-2" onClick={copyFolderId}>
-                {copiedFolderId ? t("details.copied") : t("details.copyId")}
+                {copiedFolderId.value
+                  ? t("details.copied")
+                  : t("details.copyId")}
               </button>
             </div>
-            <div
-              class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
-            >
+            <div class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4">
               <p class="field-label">{t("details.yourAccess")}</p>
               <p
                 class={`text-sm font-bold mt-2 ${
-                  share?.capability === "Write"
+                  share.value?.capability === "Write"
                     ? "text-(--color-success)"
                     : "text-(--color-text-muted)"
                 }`}
               >
-                {share?.capability === "Write"
+                {share.value?.capability === "Write"
                   ? t("access.edit")
                   : t("access.view")}
               </p>
             </div>
-            <div
-              class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
-            >
+            <div class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4">
               <p class="field-label">{t("details.localDir")}</p>
-              <p
-                class="font-mono text-xs text-(--color-text-muted) break-all mt-2"
-              >
-                {share?.rootPath || t("details.noLocalDir")}
+              <p class="font-mono text-xs text-(--color-text-muted) break-all mt-2">
+                {share.value?.rootPath || t("details.noLocalDir")}
               </p>
             </div>
           </div>
@@ -474,33 +487,37 @@ export component ShareDetails(&{
               class="rounded-xl border border-(--color-modal-divider) bg-(--color-modal-inset) p-4"
               data-testid="SelectionDownloadPane"
             >
-              if (selection) {
-                <SelectionTreePanel
-                  {selection}
-                  draft={selectionDraft}
-                  saving={selectionSaving}
-                  onDraftChange={(text) => {
-                    selectionDraft = text;
-                    selectionNotice = null;
-                  }}
-                  onSave={saveSelection}
-                />
-                if (selectionNotice) {
-                  <p
-                    class="text-xs text-(--color-success) mt-2"
-                    role="status"
-                    data-testid="SelectionSavedNotice"
-                  >
-                    {selectionNotice}
+              @if (selection.value) {
+                <>
+                  <SelectionTreePanel
+                    selection={track(() => selection.value as ShareSelection)}
+                    draft={selectionDraft}
+                    saving={selectionSaving}
+                    onDraftChange={(text) => {
+                      selectionDraft.value = text;
+                      selectionNotice.value = null;
+                    }}
+                    onSave={saveSelection}
+                  />
+                  @if (selectionNotice.value) {
+                    <p
+                      class="text-xs text-(--color-success) mt-2"
+                      role="status"
+                      data-testid="SelectionSavedNotice"
+                    >
+                      {selectionNotice.value}
+                    </p>
+                  }
+                </>
+              } @else {
+                <>
+                  <h3 class="text-base font-semibold text-(--color-text-heading)">
+                    {t("selection.title")}
+                  </h3>
+                  <p class="text-sm text-(--color-text-muted) mt-2">
+                    {t("selection.download.disabled")}
                   </p>
-                }
-              } else {
-                <h3 class="text-base font-semibold text-(--color-text-heading)">
-                  {t("selection.title")}
-                </h3>
-                <p class="text-sm text-(--color-text-muted) mt-2">
-                  {t("selection.download.disabled")}
-                </p>
+                </>
               }
             </div>
 
@@ -518,28 +535,28 @@ export component ShareDetails(&{
             </div>
           </div>
 
-          if (conflicts.length > 0) {
+          @if (conflicts.value.length > 0) {
             <ShareConflictsPanel
-              {conflicts}
+              conflicts={conflicts}
               onResolve={resolveConflict}
               onResolveAll={resolveAllConflicts}
             />
           }
 
           <SharePeerList
-            {peers}
+            peers={peers}
             onRevoke={revokePeer}
             onCapabilityChange={changePeerCapability}
-            {trustCapsByPeer}
-            {trustBusyPeerId}
+            trustCapsByPeer={trustCapsByPeer}
+            trustBusyPeerId={trustBusyPeerId}
             onTrustChange={changeTrustCaps}
           />
 
           <ShareTicketsPanel
-            {invites}
-            {revokingInviteId}
-            {issuing}
-            {ticket}
+            invites={invites}
+            revokingInviteId={revokingInviteId}
+            issuing={issuing}
+            ticket={ticket}
             onIssue={issueTicket}
             onRevokeInvite={revokeInvite}
           />
@@ -547,16 +564,18 @@ export component ShareDetails(&{
       }
     </div>
 
-    <div
-      class="flex flex-col-reverse sm:flex-row sm:justify-between gap-3 pt-4 border-t border-(--color-modal-divider)"
-    >
-      <button class="action-primary" onClick={copyTicket} disabled={!ticket}>
-        {copiedTicket ? t("details.copied") : t("details.copyLink")}
+    <div class="flex flex-col-reverse sm:flex-row sm:justify-between gap-3 pt-4 border-t border-(--color-modal-divider)">
+      <button
+        class="action-primary"
+        onClick={copyTicket}
+        disabled={!ticket.value}
+      >
+        {copiedTicket.value ? t("details.copied") : t("details.copyLink")}
       </button>
       <button
         class="action-danger"
         onClick={() => {
-          showRemoveConfirm = true;
+          showRemoveConfirm.value = true;
         }}
       >
         {t("details.removeFolder")}
@@ -564,48 +583,44 @@ export component ShareDetails(&{
       <button
         class="action-danger"
         onClick={() => {
-          showPurgeConfirm = true;
+          showPurgeConfirm.value = true;
         }}
       >
         {t("details.purgeFolder")}
       </button>
     </div>
 
-    if (showPurgeConfirm) {
+    @if (showPurgeConfirm.value) {
       <Modal
         title={t("details.purgeConfirmTitle")}
         isOpen={true}
         onClose={() => {
-          showPurgeConfirm = false;
+          showPurgeConfirm.value = false;
         }}
         busy={removing}
       >
         <p class="text-(--color-text-muted) text-sm mb-4">
           {t("details.purgeConfirmBody")}
         </p>
-        <div
-          class="bg-(--color-warning-bg) border border-(--color-warning-border) rounded-lg p-3"
-        >
+        <div class="bg-(--color-warning-bg) border border-(--color-warning-border) rounded-lg p-3">
           <p class="text-xs text-(--color-warning)">
             {t("details.purgeConfirmWarn")}
           </p>
         </div>
-        <div
-          class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4"
-        >
+        <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4">
           <button
             class="action-danger disabled:opacity-50"
             onClick={handlePurgeConfirm}
-            disabled={removing}
+            disabled={removing.value}
           >
-            {removing ? t("details.purging") : t("details.purge")}
+            {removing.value ? t("details.purging") : t("details.purge")}
           </button>
           <button
             class="action-secondary"
             onClick={() => {
-              showPurgeConfirm = false;
+              showPurgeConfirm.value = false;
             }}
-            disabled={removing}
+            disabled={removing.value}
           >
             {t("action.cancel")}
           </button>
@@ -613,41 +628,37 @@ export component ShareDetails(&{
       </Modal>
     }
 
-    if (showRemoveConfirm) {
+    @if (showRemoveConfirm.value) {
       <Modal
         title={t("details.removeConfirmTitle")}
         isOpen={true}
         onClose={() => {
-          showRemoveConfirm = false;
+          showRemoveConfirm.value = false;
         }}
         busy={removing}
       >
         <p class="text-(--color-text-muted) text-sm mb-4">
           {t("details.removeConfirmBody")}
         </p>
-        <div
-          class="bg-(--color-warning-bg) border border-(--color-warning-border) rounded-lg p-3"
-        >
+        <div class="bg-(--color-warning-bg) border border-(--color-warning-border) rounded-lg p-3">
           <p class="text-xs text-(--color-warning)">
             {t("details.removeConfirmWarn")}
           </p>
         </div>
-        <div
-          class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4"
-        >
+        <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4">
           <button
             class="action-danger disabled:opacity-50"
             onClick={handleRemoveConfirm}
-            disabled={removing}
+            disabled={removing.value}
           >
-            {removing ? t("details.removing") : t("details.remove")}
+            {removing.value ? t("details.removing") : t("details.remove")}
           </button>
           <button
             class="action-secondary"
             onClick={() => {
-              showRemoveConfirm = false;
+              showRemoveConfirm.value = false;
             }}
-            disabled={removing}
+            disabled={removing.value}
           >
             {t("action.cancel")}
           </button>

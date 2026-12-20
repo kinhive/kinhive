@@ -446,14 +446,9 @@ describe("useShares logic", () => {
 });
 ```
 
-### What Cannot Be Tested (Yet)
+### Component Testing
 
-`.tsrx` component rendering requires DOM + Ripple compiler integration in vitest. The project now uses `ripple@0.3.42` with `@tsrx/` tooling (`&[]` syntax):
-
-- No Ripple vitest plugin for compiling `.tsrx` files during tests yet
-- No `@testing-library` adapter for Ripple's lazy destructuring syntax
-
-**Workaround:** Use E2E tests (`test_search_ui.spec.ts`) for component-level coverage until Ripple vitest infrastructure is built.
+`.tsrx` components run in vitest with happy-dom and the Ripple Vite plugin through `mountComponent` (`src/client/testUtils/mountComponent.mts`). The project uses `ripple@0.6` / `@tsrx` 0.7: components are functions with `@{...}` bodies, state is `track()` read/written through `.value`, and live child props are declared `Reactive<T>` and passed as `Tracked`/`Derived` handles.
 
 ### Naming Conventions
 

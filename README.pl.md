@@ -2,269 +2,95 @@
 
 [![CI](https://github.com/kinhive/kinhive/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kinhive/kinhive/actions/workflows/ci.yml) [![CodeQL](https://github.com/kinhive/kinhive/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/kinhive/kinhive/actions/workflows/codeql.yml) [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE) [![GHCR: public images](https://img.shields.io/badge/ghcr.io-public%20images-blue.svg?logo=docker)](https://github.com/orgs/kinhive/packages)
 
-Bezpieczna synchronizacja plików peer-to-peer w oparciu o Iroh.
+**Udostępnij folder ludziom, których wybierzesz — kopie trzymają ich urządzenia, nie chmura.**
+
+Kinhive udostępnia foldery bezpośrednio między komputerami, w modelu peer-to-peer. Publikujesz folder, wysyłasz link z zaproszeniem wybranym osobom, a ich urządzenia trzymają kopie. Pliki idą wprost między maszynami; nie ma konta w chmurze ani centralnego serwera pośredniczącego.
 
 > Wersja angielska / English version: [README.md](README.md)
 
-Kinhive to monorepo do udostępniania lokalnych folderów jako kontrolowanych dostępem przestrzeni peer-to-peer (Spaces). Łączy backend w Rustcie (Iroh, axum, SQLite, Cedar) z interfejsem web Ripple/TSRX serwowanym przez mały proxy HTTP w Node.
+## Status
 
-## Aktualne możliwości
+Kinhive jest **przed wersją 1.0 (pre-v1.0)**, rozwijany otwarcie. Przy każdej funkcji niżej jest napisane, gdzie jest dziś.
 
-- Tworzenie Space z lokalnego folderu i publikowanie zmian plików przez Iroh docs/blobs.
-- Zapraszanie drugiego peera czytelnym stringiem Space Invite (`kinhive1_...`) tworzonym przez `POST /api/invites/create`.
-- Realizacja zaproszeń przez `POST /api/invites/redeem` i synchronizacja Space do lokalnej ścieżki.
-- Synchronizacja dwukierunkowa dla Space z uprawnieniem Write oraz synchronizacja tylko do odczytu dla Space z uprawnieniem Read.
-- Pobieranie zawartości równolegle od wielu providerów (`GET /api/contentProviders`, `MAX_CONCURRENT_DOWNLOADS`).
-- Śledzenie postępu synchronizacji, konfliktów systemu plików, aktywności, wydanych/dołączonych ticketów, uprawnień i grantów peerów.
-- Rozwiązywanie konfliktów z poziomu UI albo przez `POST /api/conflicts/resolve` i `POST /api/conflicts/resolve-all`.
-- Wymuszanie ograniczeń ticketów i uprawnień politykami Cedar oraz projekcjami opartymi na event sourcingu.
-- Zarządzanie kierunkowymi grantami zaufania per Space oraz peerami do odkrycia (`/api/trust/*`).
-- Uwierzytelnianie każdej trasy HTTP per-węzłowym tokenem admina (`specs/operator-auth.md`).
-- Kompaktowanie strumienia zdarzeń cyklicznie lub na żądanie (`POST /api/admin/compact`).
-- Przycinanie wygasłych, niewykorzystanych linków zaproszeń po oknie retencji (`POST /api/admin/prune-invites`, `INVITE_LINK_RETENTION_DAYS`).
-- Opcjonalne, ścisłe sprawdzanie białej listy peerów przez `IROH_PEER_WHITELIST=strict`.
+| Co                                                                                                                    | Status      |
+| --------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Owned Spaces — żywy folder dzielony z małą grupą: zaproszenia, dostęp tylko do odczytu lub edycji, odbieranie dostępu | Działa dziś |
+| Holdery pull-only — peer trzyma i serwuje kopię, nie dostając dostępu do czytania                                     | W trakcie   |
+| Frozen Spaces — opublikuj folder raz; holderzy trzymają go przy życiu i nikt nie może go zmienić                      | Planowane   |
 
-## Szybki start
+## Zobacz w akcji
 
-### Wymagania
+![Udostępnianie folderu: właściciel tworzy link z zaproszeniem, drugie urządzenie dołącza, pliki się pojawiają](docs/assets/readme/demo.pl.gif)
 
-- Node.js 26 (`.nvmrc`)
-- pnpm 12.16.1 (`packageManager` w `package.json`)
-- Rust stable (`rust-toolchain.toml`)
-- Docker — wyłącznie do testów wielu peerów przez compose
+## Co robi Kinhive
 
-### Instalacja i uruchomienie
+Kinhive ma dwa rodzaje wspólnego folderu, nazywane **Spaces**. Główna idea to frozen Space: folder opublikowany raz, trzymany przy życiu przez osoby, które dostały kopię. Owned Space to wariant „na żywo" dla małej grupy.
 
-```bash
-pnpm install
-pnpm dev:all
+|                          | Frozen Space                                                              | Owned Space                                                                      |
+| ------------------------ | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Co to jest               | Folder opublikowany raz jako stały snapshot — treść nigdy się nie zmienia | Żywy folder, który ciągle synchronizuje zmiany                                   |
+| Kto go dostaje           | Osoby, którym dasz kopię przy publikacji; holder może podać ją dalej      | Osoby, które zaprosisz, jedna po drugiej                                         |
+| Kto może go zmieniać     | Nikt                                                                      | Właściciel i edytorzy, którym właściciel pozwoli                                 |
+| Kto trzyma go przy życiu | Jego holderzy — wydawca może odejść                                       | Węzeł właściciela i jego członkowie                                              |
+| Odebranie dostępu        | Po publikacji żadne: brak wycofania, brak usunięcia                       | Możesz odebrać dostęp; kończy to przyszły dostęp, nie kopie już zsynchronizowane |
+| Dziś                     | Planowane                                                                 | Działa dziś                                                                      |
+
+- **Frozen Space (planowane).** Opublikuj folder raz, rozdaj kopie wybranym osobom, a treść zostaje dokładnie taka, jaka była. Każdy holder jest równorzędnym seedem: jeśli maszyna wydawcy zniknie, pozostali serwują dalej. Kształtem przypomina torrenta — po wypuszczeniu nie ma wyłącznika — z jedną różnicą: to, kto może go dostać, wybiera się zaproszeniem, a nie publicznym linkiem.
+- **Owned Space (działa dziś).** Żywy folder dla małej grupy: zmiany pojawiają się na pozostałych urządzeniach na bieżąco, a właściciel decyduje, kto czyta, a kto może też edytować. To wspólne pliki, nie edytor kooperacyjny — nie ma narzędzi do pracy jak w Google Docs, komentarzy ani pluginów (ani dziś, ani w planach).
+
+## Zamiast czego — i czego nie robi
+
+Kinhive nie jest lepszym narzędziem do każdego zadania. Oto gdzie każde z alternatyw wygrywa, a gdzie pasuje Kinhive.
+
+| Zamiast                         | Co robi lepiej                                                                                | Gdzie zamiast tego pasuje Kinhive                                                                                                                                                                       |
+| ------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dropbox, Google Drive, OneDrive | Hostowany storage dostępny zewsząd, aplikacje mobilne i desktopowe, historia plików, wsparcie | Brak konta w chmurze i hostowanej kopii: pliki trzymają Twoje urządzenia i osoby, które zaprosisz. Brak aplikacji mobilnych, brak supportu.                                                             |
+| Syncthing                       | Dojrzały, wieloplatformowy (z telefonami), automatyczne odkrywanie, aktywna społeczność       | Spaces z uprawnieniami: zapraszaj osoby, które nie są Twoimi urządzeniami, wybieraj podgląd lub edycję, odbieraj dostęp. Do zwykłej synchronizacji własnych maszyn Syncthing jest bardziej dopracowany. |
+| Nextcloud                       | Pełna self-hosted chmura: konta, kalendarze, kontakty, edycja dokumentów, pluginy             | Niczego nie trzeba postawić na serwerze i nie ma kont użytkowników; pliki żyją na urządzeniach, które je trzymają. Brak pakietu biurowego, kalendarzy i pluginów.                                       |
+| BitTorrent                      | Publiczna dystrybucja w ogromnej skali — każdy z torrentem lub linkiem magnet może pobierać   | Prywatnie z założenia: Spaces tylko na zaproszenie, z dostępem per Space. Frozen Space ma kształt torrenta (holderzy trzymają go przy życiu, brak wyłącznika), ale tylko dla wybranych osób.            |
+
+## Jak to działa
+
+### Urządzenia łączą się bezpośrednio
+
+```mermaid
+flowchart LR
+    A["Twoje urządzenie<br/>publikuje folder"] <-->|"bezpośrednio, szyfrowane"| B["Laptop znajomego<br/>trzyma kopię"]
+    A <-->|"bezpośrednio, szyfrowane"| C["NAS znajomego<br/>trzyma kopię"]
+    B <-->|"bezpośrednio, szyfrowane"| C
 ```
 
-Domyślnie uruchamia się:
+Każda kopia Kinhive jest peerem. Peery łączą się ze sobą bezpośrednio i wymieniają pliki bez wysyłania ich do centralnej usługi. Gdy sieć blokuje bezpośrednie połączenie, relay Iroh przekazuje zaszyfrowane pakiety dalej — relay nie może ich odczytać. Połączenia są szyfrowane end-to-end (QUIC/TLS przez Iroh), a każdy peer ma własny klucz: nie ma nazw użytkownika, haseł ani kont.
 
-- API backendu na `http://localhost:46815`
-- UI web na `http://localhost:3000`
+### Link z zaproszeniem jest drzwiami
 
-Uruchom każdą stronę osobno, jeśli potrzeba:
-
-```bash
-pnpm dev:backend
-pnpm dev:web
+```mermaid
+sequenceDiagram
+    actor O as Właściciel
+    participant N1 as Urządzenie właściciela
+    participant N2 as Urządzenie znajomego
+    O->>N1: Udostępnij folder
+    N1-->>O: Link z zaproszeniem (kinhive1_…)
+    O->>N2: Wyślij link dowolnym czatem
+    N2->>N1: Odbierz zaproszenie i wybierz folder
+    N1-->>N2: Pliki synchronizują się bezpośrednio
 ```
 
-Dla dwóch lokalnych peerów bez Dockera:
+Żeby udostępnić Space, tworzysz link z zaproszeniem i przekazujesz go wybranej osobie, jak chcesz. Ona wkleja go do Kinhive, wybiera lokalny folder i Space zaczyna się synchronizować. Każdy Space ma własny sekret i własne zasady: dostęp do jednego nic nie mówi o innym, a link wysłany jednej osobie daje tylko to, co dla niego wybrałeś.
 
-```bash
-pnpm dev:peer1
-pnpm dev:peer2
-```
+### Kto za co odpowiada
 
-`dev:peer1` używa portu web `3000`, portu backendu `46815` i katalogu `.data/iroh-peer1`. `dev:peer2` używa portu web `3002`, portu backendu `46817` i katalogu `.data/iroh-peer2`.
+- **Właściciel** — osoba, do której należy owned Space. Rozdaje dostęp i może go odebrać.
+- **Członek** — osoba zaproszona do czytania (lub edycji, jeśli wolno). Członek serwuje dalej bajty, które już trzyma.
+- **Holder pull-only (w trakcie)** — peer, który trzyma kopię i serwuje ją dalej, żeby treść była dostępna, nie dostając dostępu do czytania.
 
-## Komendy deweloperskie
+## Wypróbuj
 
-```bash
-# Budowanie web i backendu
-pnpm build
+Nie ma jeszcze instalatora jednym kliknięciem; węzeł działa w Dockerze na komputerze albo małym serwerze, a cel konstrukcyjny to 256 MB pamięci. Jeśli ktoś Cię zaprosił, zajrzyj do [szybkiego startu dla dołączającego](docs/12-joiner-quickstart.md): od niczego do zsynchronizowanego folderu. Żeby postawić własny węzeł, zacznij od dokumentacji wdrożenia: [docs/10-deployment.md](docs/10-deployment.md).
 
-# Budowanie tylko jednej strony
-pnpm build:web
-pnpm build:backend
+## Dla deweloperów
 
-# Testy backendu (cargo nextest)
-pnpm test:backend          # pełny zestaw testów backendu
-pnpm test:backend:fast     # tylko testy jednostkowe
-pnpm test:backend:integ    # tylko testy integracyjne
-pnpm test:backend:memory   # testy budżetu pamięci (każdy w osobnym procesie)
-
-# Testy jednostkowe i integracyjne frontendu
-pnpm test:frontend:unit
-pnpm test:frontend:integration
-
-# Pełny łańcuch testów frontendu, łącznie z Playwrightem
-pnpm test:frontend
-
-# Główny lokalny workflow E2E
-pnpm test:e2e
-
-# Podział Playwrighta wg tagów
-pnpm test:e2e:quick        # wszystko poza specami otagowanymi @docker
-pnpm test:e2e:compose      # speki @docker na stosie compose
-
-# E2E API backendu (Vitest)
-pnpm test:e2e:backend
-
-# Sprawdzenia równoważne CI
-pnpm test:ci
-
-# Formatowanie i lintowanie
-pnpm format:check
-pnpm lint
-```
-
-Wygenerowane artefakty OpenAPI są commitowane i sprawdzane przez CI:
-
-```bash
-pnpm generate:openapi      # JSON z backendu + wygenerowane typy TypeScript
-pnpm generate:openapi:zod  # schematy zod wygenerowane z OpenAPI
-pnpm check:openapi:generated
-```
-
-Pomocnicze skrypty utrzymaniowe repozytorium:
-
-```bash
-pnpm check:spec-links      # weryfikacja linków między specs, docs i artefaktami planowania
-```
-
-## Test wielu peerów przez Docker Compose
-
-Stos compose uruchamia dwa izolowane peery w sieci mostkowej, z osobnymi kontenerami backendu i web.
-
-```bash
-docker compose up --build --wait -d
-pnpm test:e2e:compose
-docker compose down -v
-```
-
-Domyślne porty compose celowo omijają zwykłe porty deweloperskie:
-
-| Usługa         | Port kontenera | Port hosta |
-| -------------- | -------------- | ---------- |
-| peer-1 web     | 3000           | 13000      |
-| peer-2 web     | 3002           | 13002      |
-| peer-1 backend | 46815          | 13815      |
-| peer-2 backend | 46817          | 13817      |
-
-Nadpisz przez `PEER1_WEB_PORT`, `PEER2_WEB_PORT`, `PEER1_BACKEND_PORT` i `PEER2_BACKEND_PORT`. Szczegóły dla hosta/devcontainerów: `compose-e2e.env` i `docs/07-testing-strategy.md` (angielskie).
-
-Dla wdrożeń produkcyjnych (reverse proxy, TLS, autoryzacja) patrz `docs/10-deployment.md`, `docker-compose.prod.yml` oraz playbooki Ansible w `infra/`.
-
-## Układ repozytorium
-
-```text
-.
-├── packages/
-│   ├── backend/              # Backend w Rustcie: Iroh, axum, SQLite, Cedar
-│   │   ├── src/
-│   │   │   ├── domain/       # zdarzenia, reduktory, polityki, zaproszenia do Space
-│   │   │   ├── fs/           # watchery systemu plików i walidacja ścieżek
-│   │   │   ├── handlers/     # handlery HTTP pogrupowane wg obszarów API
-│   │   │   ├── protocol/     # protokół ALPN roszczeń uprawnień (entitlement claim)
-│   │   │   ├── services/     # usługi orkiestracji peerów i synchronizacji
-│   │   │   ├── store/        # sklepy SQLite i cache'e projekcji
-│   │   │   ├── sync/         # cykl życia read-sync i postęp
-│   │   │   ├── app_state.rs  # współdzielony stan aplikacji i uchwyty zamknięcia
-│   │   │   ├── routes.rs     # tablica tras HTTP i dokument OpenAPI
-│   │   │   ├── startup.rs    # tożsamość węzła, endpoint i fabryka aplikacji
-│   │   │   └── lib.rs        # kompozycja modułów i publiczne re-eksporty
-│   │   ├── tests/            # testy integracyjne backendu
-│   │   └── README.md         # dokumentacja backendu
-│   └── web/                  # Frontend Ripple/TSRX i serwer proxy Node
-│       ├── e2e/              # speki UI smoke Playwright
-│       ├── src/client/       # UI, hooki, klient REST, wygenerowane typy OpenAPI
-│       └── src/server.mts    # serwer statyczny i proxy /api
-├── tests/e2e/                # speki i helpery E2E (Playwright, Vitest)
-├── docs/                     # dokumentacja dla współpracowników i procesów
-├── specs/                    # żywe specyfikacje aktualnego zachowania
-├── spdd/                     # artefakty procesu SPDD: prompty, analizy, review
-├── infra/                    # wdrożenie Ansible na małych, self-hosted VPS
-├── scripts/                  # narzędzia repo: checke OpenAPI, linki speców, hooki
-├── docker-compose.yml        # lokalny stos testowy dwóch peerów
-├── docker-compose.prod.yml   # produkcyjny stos compose
-└── playwright.config.ts      # główna konfiguracja Playwright (tests/e2e)
-```
-
-## Model runtime'u
-
-Space jest podstawową jednostką udostępniania. Jest oparty na przestrzeni nazw Iroh docs, ma stabilną tożsamość kryptograficzną, przechowuje metadane w dokumencie, a lokalny katalog główny trzyma prywatnie w lokalnym stanie SQLite.
-
-Space z uprawnieniem Write uruchamia najpierw watcher systemu plików, a read-sync dopiero po zakończeniu początkowego baseline'u watchera. Dzięki temu read-sync nie pobiera ponownie plików, które już istnieją lokalnie. Space tylko do odczytu pomija watcher i uruchamia read-sync bezpośrednio.
-
-Synchronizacja używa Iroh docs do metadanych i Iroh blobs do zawartości. Błędy per plik są zapisywane jako konflikty, dzięki czemu pętla synchronizacji przetwarza dalej pozostałe pliki. Konflikty są widoczne przez `GET /api/shareConflicts?shareId=...` i pokazywane w UI, gdzie można rozwiązywać je pojedynczo lub hurtem. Pobieranie zawartości może równolegle korzystać z kilku providerów dla tego samego bloba.
-
-Tickety i zaufanie peerów są oparte na event sourcingu. Wydane tickety, uprawnienia, granty peerów i unieważnienia są dopisywane jako zdarzenia i materializowane w cache'ach projekcji. Polityki Cedar oceniają ograniczenia ticketów i uprawnień, w tym cykliczne wymuszanie wygaśnięcia. Strumień zdarzeń jest okresowo snapshotowany i kompaktowany, żeby ograniczyć wzrost storage'u.
-
-## HTTP API
-
-Backend serwuje endpointy REST na `BACKEND_STATS_PORT` (domyślnie na dual-stack loopback `127.0.0.1` oraz `::1`) i udostępnia OpenAPI pod `/api/openapi.json`. Serwer web proxyuje każde żądanie `/api/*` do backendu. Każda trasa — łącznie z dokumentem OpenAPI — wymaga tokena admina węzła w nagłówku `Authorization: Bearer <token>` (`specs/operator-auth.md`); token leży w `<IROH_DATA_DIR>/admin.token` (albo w `BACKEND_ADMIN_TOKEN`), a UI web pyta o niego przy wejściu.
-
-Główne grupy endpointów:
-
-| Obszar      | Endpointy                                                                                                                                                                                                                                                                                                                                                   |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| System      | `GET /api/openapi.json`, `GET /api/nodeInfo`, `GET /api/mounts`, `GET /api/contentProviders`, `GET /api/activity`                                                                                                                                                                                                                                           |
-| Spaces      | `GET /api/sharesList`, `POST /api/shareCreate`, `POST /api/shareRemove`, `GET /api/shareSyncProgress`, `GET /api/shares/{id}/available`, `GET /api/shares/{id}/freed`, `POST /api/shareFreePath`, `POST /api/shareRestorePath`, `GET /api/shares/{id}/compat`, `GET /api/shares/{id}/selection`, `PUT /api/shares/{id}/selection`, `POST /api/validatePath` |
-| Konflikty   | `GET /api/shareConflicts`, `POST /api/conflicts/resolve`, `POST /api/conflicts/resolve-all`                                                                                                                                                                                                                                                                 |
-| Zaproszenia | `POST /api/invites/create`, `GET /api/invites/list`, `POST /api/invites/redeem`                                                                                                                                                                                                                                                                             |
-| Tickety     | `GET /api/tickets/issued`, `GET /api/tickets/joined`, `POST /api/tickets/revoke`, `POST /api/tickets/constraints`                                                                                                                                                                                                                                           |
-| Uprawnienia | `GET /api/entitlements`, `POST /api/entitlements/revoke`                                                                                                                                                                                                                                                                                                    |
-| Peery       | `GET /api/peers`, `POST /api/peers/label`, `POST /api/peers/grant`, `POST /api/peers/revoke`, `POST /api/peers/revokeShare`, `GET /api/sharePeers`                                                                                                                                                                                                          |
-| Zaufanie    | `GET /api/trust/grants`, `POST /api/trust/grant`, `DELETE /api/trust/grant`, `GET /api/trust/peers`, `GET /api/trust/discoverable`, `POST /api/trust/new-space-default`                                                                                                                                                                                     |
-| Admin       | `POST /api/admin/compact`, `POST /api/admin/prune-invites`                                                                                                                                                                                                                                                                                                  |
-| Diagnostyka | `GET /api/diagnostics/bundle`, `POST /api/diagnostics/client-event`                                                                                                                                                                                                                                                                                         |
-
-## Zmienne środowiskowe
-
-### Backend
-
-| Zmienna                                | Domyślna                                       | Cel                                                                             |
-| -------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------- |
-| `BACKEND_STATS_PORT`                   | `46815`                                        | Port HTTP API dla `kinhive-backend`                                             |
-| `BACKEND_STATS_HOST`                   | `127.0.0.1,::1`                                | Lista adresów bindowania HTTP API rozdzielana przecinkami (w kontenerach: `::`) |
-| `BACKEND_ADMIN_TOKEN`                  | generowany                                     | Nadpisanie tokena admina (domyślnie: `<IROH_DATA_DIR>/admin.token`)             |
-| `IROH_DATA_DIR`                        | `.data/iroh`                                   | Katalog stanu backendu dla danych Iroh i SQLite                                 |
-| `IROH_BIND_PORT`                       | nieustawiony (efemeryczny)                     | Przypięcie portu gniazda QUIC/UDP Iroh (dla statycznych przekierowań)           |
-| `IROH_PEER_WHITELIST`                  | tryb otwarty                                   | `strict` — odrzuca peerów spoza białej listy na zarządzanych ALPN               |
-| `RUST_LOG`                             | `kinhive_backend=info,warn` (`info` w compose) | Filtr tracingu Rusta                                                            |
-| `HEALTH_PROBE_HOST`                    | `127.0.0.1`                                    | Docelowy host sprawdzany przez binarkę `health-probe`                           |
-| `SYNC_LOOP_INTERVAL_SECS`              | `3`                                            | Interwał głównej pętli synchronizacji                                           |
-| `SYNC_PROGRESS_THROTTLE_MS`            | `750`                                          | Minimalny interwał między aktualizacjami postępu                                |
-| `AUTH_ENFORCEMENT_INTERVAL_SECS`       | `10`                                           | Interwał cyklicznego wymuszania wygaśnięcia uprawnień                           |
-| `SHARE_IMPORT_TIMEOUT_SECS`            | `10`                                           | Timeout importu dokumentu przy realizacji zaproszenia                           |
-| `SHARE_MANIFEST_TIMEOUT_SECS`          | `2`                                            | Timeout jednej próby pobrania manifestu                                         |
-| `SHARE_MANIFEST_MAX_ATTEMPTS`          | `50`                                           | Maksymalna liczba prób pobrania manifestu                                       |
-| `MAX_CONCURRENT_DOWNLOADS`             | `3`                                            | Maks. równoległych pobrań od providerów dla jednego bloba                       |
-| `PROVIDER_CONNECT_TIMEOUT_MS`          | `30000`                                        | Czas na połączenie z jednym providerem przed przejściem do następnego           |
-| `CONTENT_FETCH_TIMEOUT_SECS`           | `600`                                          | Górna granica jednego pobrania bloba u wszystkich jego providerów               |
-| `APPLY_BATCH_BYTE_BUDGET_MIB`          | `256`                                          | Maksymalna liczba MiB buforowanych treści w jednej paczce apply                 |
-| `PROVIDER_FAILURE_THRESHOLD`           | `3`                                            | Kolejne błędy providera, po których provider jest parkowany                     |
-| `STORE_MAX_ACTIVITY_EVENTS`            | `200`                                          | Limit zdarzeń aktywności w pamięci                                              |
-| `STORE_SNAPSHOT_THRESHOLD`             | `100`                                          | Liczba zdarzeń przed snapshotem projekcji                                       |
-| `MIRROR_CURSOR_BATCH_SIZE`             | `2048`                                         | Rozmiar strony kursora mirrora                                                  |
-| `EVENT_STREAM_RETENTION_DAYS`          | `90`                                           | Minimalny wiek zdarzeń kwalifikujących się do kompaktowania                     |
-| `COMPACTION_IDLE_THRESHOLD_SECS`       | `120`                                          | Sekundy bezczynności, po których węzeł liczy się jako idle do kompaktowania     |
-| `COMPACTION_INTERVAL_DAYS`             | `30`                                           | Minimalna liczba dni między automatycznymi kompaktowaniami                      |
-| `COMPACTION_EVENT_THRESHOLD`           | `5000`                                         | Liczba nowych zdarzeń wymuszająca wcześniejsze kompaktowanie                    |
-| `INVITE_LINK_RETENTION_DAYS`           | `30`                                           | Liczba dni, przez które wygasły niewykorzystany link zaproszenia jest zachowany |
-| `INVITE_RETENTION_SWEEP_INTERVAL_SECS` | `3600`                                         | Odstęp między przebiegami przycinania wygasłych linków zaproszeń                |
-| `DIAGNOSTICS_MAX_CLIENT_EVENTS`        | `100`                                          | Maks. liczba raportów błędów klienta zachowanych dla paczki diagnostycznej      |
-| `BLOB_RECLAIM_STALL_INTERVALS`         | `15`                                           | Interwały przed zgłoszeniem zastoju odzyskiwania blobów                         |
-
-Strojenie watchera systemu plików (`packages/backend/src/fs/watcher_config.rs`):
-
-| Zmienna                                | Domyślna | Cel                                                      |
-| -------------------------------------- | -------- | -------------------------------------------------------- |
-| `WATCHER_DEBOUNCE_TIME_MS`             | `500`    | Okno debounce pochłaniające zapisy edytora               |
-| `WATCHER_DEBOUNCE_MAX_EVENTS`          | `100`    | Liczba zdarzeń wyzwalająca flush przy masowym kopiowaniu |
-| `WATCHER_POLL_MIN_SECS`                | `10`     | Dolna granica pollingu zastępczego                       |
-| `WATCHER_POLL_MAX_SECS`                | `120`    | Górna granica pollingu zastępczego (backoff w spoczynku) |
-| `WATCHER_POLL_BACKOFF_FACTOR`          | `2`      | Wykładniczy czynnik backoffu pollingu                    |
-| `WATCHER_CACHE_MAX_FILES_PER_DIR`      | `5000`   | Limit rozmiaru indeksu watchera per katalog              |
-| `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR` | `524288` | Limit bajtów ścieżek per katalog                         |
-| `WATCHER_PHASE2_PARALLELISM`           | `8`      | Równoległość drugiej fazy watchera (1–32)                |
-| `WATCHER_LINUX_NICE_LEVEL`             | `10`     | Poziom nice dla wątków pollingu na Linuksie              |
-| `WATCHER_FORCE_POLLING`                | `false`  | Pomija notify i zawsze używa pollingu (testy/debug)      |
-| `WATCHER_INITIAL_SCAN_TIMEOUT_SECS`    | `60`     | Limit blokowania read-sync przy starcie i dołączeniach   |
-
-### Web
-
-| Zmienna              | Domyślna w skryptach | Cel                                                                                                        |
-| -------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `WEB_PORT`           | `3000`               | Port serwera web                                                                                           |
-| `WEB_HOST`           | `127.0.0.1`          | Adres bindowania serwera web (brak = loopback, pusty = wszystkie interfejsy)                               |
-| `BACKEND_STATS_HOST` | `localhost`          | Host, na który proxy `/api` przekazuje żądania                                                             |
-| `BACKEND_STATS_PORT` | `46815`              | Port API backendu używany przez proxy                                                                      |
-| `NODE_ENV`           | nieustawiona         | Przy `test` korzysta z `.env.test`, w przeciwnym razie z `.env.local`, jeśli `WEB_PORT` nie jest ustawiony |
+Kinhive jest otwartoźródłowy na licencji **AGPL-3.0-only**, napisany w Rustcie (axum, Iroh, SQLite) z interfejsem web w TypeScript. Zacznij od [CONTRIBUTING.md](CONTRIBUTING.md); [przewodnik techniczny](docs/14-technical-guide.md) opisuje możliwości, komendy deweloperskie, model runtime'u, HTTP API i konfigurację. Żywe specyfikacje są w `specs/`, zapisy projektowe w `spdd/`, a praca jest śledzona w [GitHub issues](https://github.com/kinhive/kinhive/issues).
 
 ## Mapa dokumentacji
 
@@ -277,6 +103,7 @@ Strojenie watchera systemu plików (`packages/backend/src/fs/watcher_config.rs`)
 - `docs/11-synology-deployment.md` — węzeł na Synology NAS z folderem źródłowym tylko do odczytu.
 - `docs/12-joiner-quickstart.md` — szybki start dla dołączającego: instalacja, dołączenie do Space, weryfikacja i pomiar synchronizacji (dokument angielski, z polskim tłumaczeniem `docs/12-joiner-quickstart.pl.md`).
 - `docs/13-logging-and-diagnostics.md` — logi, diagnostyka i eskalacja do wsparcia.
+- `docs/14-technical-guide.md` — możliwości, komendy deweloperskie, model runtime'u, HTTP API i konfiguracja.
 - `docs/e2e-sync-flow-diagram.md` — prześledzony przepływ synchronizacji owner → joiner przez Space Invite.
 - `specs/` — żywe specyfikacje tożsamości Space, synchronizacji, autoryzacji, ticketów, zachowania watchera, UI, person, infrastruktury web i bezpieczeństwa wdrożenia, a także conformance audit.
 - [GitHub issues](https://github.com/kinhive/kinhive/issues) — karty stories (`type:story`) i board Projects, który je odzwierciedla.

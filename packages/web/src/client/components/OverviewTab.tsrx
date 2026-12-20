@@ -6,6 +6,8 @@ import type {
 } from "../api-contracts.mts";
 import type { AttentionQueue as Queue } from "../home/attentionQueue.mts";
 import { t, tf } from "../i18n/index.mts";
+import { track } from "ripple";
+import { read, type Reactive } from "../utils/reactive.mts";
 import { AttentionQueue } from "./AttentionQueue.tsrx";
 import { SwarmChip } from "./SwarmChip.tsrx";
 
@@ -69,7 +71,7 @@ function degradedText(lastSyncedAt: number | null): string {
   });
 }
 
-export component OverviewTab(&{
+export function OverviewTab({
   shares,
   nodeInfo,
   nodeInfoError,
@@ -84,159 +86,178 @@ export component OverviewTab(&{
   onShareFolder,
   onAddFromLink,
 }: {
-  shares: Share[];
-  nodeInfo: NodeInfo | null;
-  nodeInfoError: string | null;
-  issuedTickets: IssuedTicket[];
-  queue: Queue;
-  peersByShare: Record<string, SharePeer[]>;
-  lastSyncedAt: number | null;
+  shares: Reactive<Share[]>;
+  nodeInfo: Reactive<NodeInfo | null>;
+  nodeInfoError: Reactive<string | null>;
+  issuedTickets: Reactive<IssuedTicket[]>;
+  queue: Reactive<Queue>;
+  peersByShare: Reactive<Record<string, SharePeer[]>>;
+  lastSyncedAt: Reactive<number | null>;
   onShowAllFolders: () => void;
   onOpenFolder: (shareId: string) => void;
   onShowInvites: () => void;
   onShowNetwork: () => void;
   onShareFolder: () => void;
   onAddFromLink: () => void;
-}) {
-  <div class="flex items-center justify-between gap-3 flex-wrap">
-    <p class="text-sm font-semibold text-(--color-text-heading)">
-      {statusLine(nodeInfo, nodeInfoError, shares, issuedTickets)}
-    </p>
-    <button type="button" class="action-secondary" onClick={onShowNetwork}>
-      {t("overview.network")}
-    </button>
-  </div>
-
-  if (nodeInfoError) {
-    <div
-      class="bg-(--color-warning-bg) border border-(--color-warning-border) rounded-xl p-3 text-sm text-(--color-warning)"
-      role="status"
-      data-testid="DegradedBanner"
-    >
-      {degradedText(lastSyncedAt)}
-    </div>
+}) @{
+  function info(): NodeInfo | null {
+    return read(nodeInfo);
   }
 
-  <AttentionQueue {queue} {onOpenFolder} {onShowInvites} />
-
-  if (isFreshNode(nodeInfo, shares)) {
-    <div class="panel p-4 md:p-5 space-y-3" data-testid="FreshNode">
-      <h2 class="text-lg font-semibold text-(--color-text-heading)">
-        {t("overview.freshTitle")}
-      </h2>
-      <p class="text-sm text-(--color-text-secondary)">
-        {t("overview.freshBody")}
+  <>
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <p class="text-sm font-semibold text-(--color-text-heading)">
+        {statusLine(
+          read(nodeInfo),
+          read(nodeInfoError),
+          read(shares),
+          read(issuedTickets),
+        )}
       </p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <button type="button" class="action-primary" onClick={onShareFolder}>
-          {t("action.shareFolder")}
-        </button>
-        <button type="button" class="action-secondary" onClick={onAddFromLink}>
-          {t("action.addFromLink")}
-        </button>
-      </div>
+      <button type="button" class="action-secondary" onClick={onShowNetwork}>
+        {t("overview.network")}
+      </button>
     </div>
-  } else {
-    <div class="panel p-4 md:p-5 space-y-2">
-      <div class="flex items-center justify-between gap-3">
-        <h2 class="text-lg font-semibold text-(--color-text-heading)">
-          {t("nav.folders")}
-        </h2>
-        <button
-          type="button"
-          class="action-secondary"
-          onClick={onShowAllFolders}
-        >
-          {t("overview.allFolders")}
-        </button>
+
+    @if (read(nodeInfoError)) {
+      <div
+        class="bg-(--color-warning-bg) border border-(--color-warning-border) rounded-xl p-3 text-sm text-(--color-warning)"
+        role="status"
+        data-testid="DegradedBanner"
+      >
+        {degradedText(read(lastSyncedAt))}
       </div>
-      if (shares.length === 0) {
-        <p class="text-sm text-(--color-text-muted)">{t("list.emptyTitle")}</p>
-      } else {
-        if (!hasAnyDevice(peersByShare)) {
-          <p
-            class="text-xs text-(--color-text-muted)"
-            data-testid="NoDevicesBanner"
+    }
+
+    <AttentionQueue
+      queue={queue}
+      onOpenFolder={onOpenFolder}
+      onShowInvites={onShowInvites}
+    />
+
+    @if (isFreshNode(read(nodeInfo), read(shares))) {
+      <div class="panel p-4 md:p-5 space-y-3" data-testid="FreshNode">
+        <h2 class="text-lg font-semibold text-(--color-text-heading)">
+          {t("overview.freshTitle")}
+        </h2>
+        <p class="text-sm text-(--color-text-secondary)">
+          {t("overview.freshBody")}
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button type="button" class="action-primary" onClick={onShareFolder}>
+            {t("action.shareFolder")}
+          </button>
+          <button
+            type="button"
+            class="action-secondary"
+            onClick={onAddFromLink}
           >
-            {t("overview.noDevices")}
+            {t("action.addFromLink")}
+          </button>
+        </div>
+      </div>
+    } @else {
+      <div class="panel p-4 md:p-5 space-y-2">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-lg font-semibold text-(--color-text-heading)">
+            {t("nav.folders")}
+          </h2>
+          <button
+            type="button"
+            class="action-secondary"
+            onClick={onShowAllFolders}
+          >
+            {t("overview.allFolders")}
+          </button>
+        </div>
+        @if (read(shares).length === 0) {
+          <p class="text-sm text-(--color-text-muted)">
+            {t("list.emptyTitle")}
+          </p>
+        } @else {
+          <>
+            @if (!hasAnyDevice(read(peersByShare))) {
+              <p
+                class="text-xs text-(--color-text-muted)"
+                data-testid="NoDevicesBanner"
+              >
+                {t("overview.noDevices")}
+              </p>
+            }
+            <ul class="space-y-1" data-testid="HomeFolderList">
+              @for (const share of read(shares).slice(0, 3); key share.id) {
+                <li class="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    class="min-w-0 flex-1 text-left min-h-11 flex items-center"
+                    onClick={() => onOpenFolder(share.id)}
+                  >
+                    <span
+                      class="truncate text-sm font-medium text-(--color-text-heading)"
+                      title={share.name || t("card.unnamed")}
+                    >
+                      {share.name || t("card.unnamed")}
+                    </span>
+                  </button>
+                  <SwarmChip
+                    folderName={track(() => share.name || t("card.unnamed"))}
+                    peers={track(() => read(peersByShare)[share.id] ?? [])}
+                  />
+                  <span
+                    class={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold border ${
+                      share.capability === "Write"
+                        ? "bg-(--color-success-bg) text-(--color-success) border-(--color-success-border)"
+                        : "bg-(--color-secondary-bg) text-(--color-text-nav) border-(--color-border-strong)"
+                    }`}
+                  >
+                    {share.capability === "Write"
+                      ? t("access.edit")
+                      : t("access.view")}
+                  </span>
+                </li>
+              }
+            </ul>
+          </>
+        }
+      </div>
+    }
+
+    <div class="panel p-4 md:p-5 space-y-2">
+      <h2 class="text-lg font-semibold text-(--color-text-heading)">
+        {t("device.this")}
+      </h2>
+      <details>
+        <summary class="min-h-11 flex items-center text-sm font-semibold text-(--color-text-secondary) cursor-pointer">
+          {t("device.tech")}
+        </summary>
+        @if (info()) {
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 text-sm text-(--color-text-secondary)">
+            <div>
+              <h3 class="field-label">{t("device.id")}</h3>
+              <div class="font-mono text-xs break-all">{info()!.nodeId}</div>
+            </div>
+            <div class="space-y-1">
+              <div>
+                {`${t("overview.relay")}: ${
+                  info()!.nodeAddr.relayUrl || t("overview.directOnly")
+                }`}
+              </div>
+              <div>
+                {`${t("overview.addresses")}: ${
+                  info()!.nodeAddr.addresses?.length || 0
+                }`}
+              </div>
+              <div>{`${t("overview.watchers")}: ${info()!.activeWatchers}`}</div>
+            </div>
+          </div>
+        } @else if (read(nodeInfoError)) {
+          <p class="pt-2 text-sm text-rose-700">{read(nodeInfoError)}</p>
+        } @else {
+          <p class="pt-2 text-sm text-(--color-text-muted)">
+            {t("overview.fetching")}
           </p>
         }
-        <ul class="space-y-1" data-testid="HomeFolderList">
-          for (const share of shares.slice(0, 3); key share.id) {
-            <li class="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                class="min-w-0 flex-1 text-left min-h-11 flex items-center"
-                onClick={() => onOpenFolder(share.id)}
-              >
-                <span
-                  class="truncate text-sm font-medium text-(--color-text-heading)"
-                  title={share.name || t("card.unnamed")}
-                >
-                  {share.name || t("card.unnamed")}
-                </span>
-              </button>
-              <SwarmChip
-                folderName={share.name || t("card.unnamed")}
-                peers={peersByShare[share.id] ?? []}
-              />
-              <span
-                class={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold border ${
-                  share.capability === "Write"
-                    ? "bg-(--color-success-bg) text-(--color-success) border-(--color-success-border)"
-                    : "bg-(--color-secondary-bg) text-(--color-text-nav) border-(--color-border-strong)"
-                }`}
-              >
-                {share.capability === "Write"
-                  ? t("access.edit")
-                  : t("access.view")}
-              </span>
-            </li>
-          }
-        </ul>
-      }
+      </details>
     </div>
-  }
-
-  <div class="panel p-4 md:p-5 space-y-2">
-    <h2 class="text-lg font-semibold text-(--color-text-heading)">
-      {t("device.this")}
-    </h2>
-    <details>
-      <summary
-        class="min-h-11 flex items-center text-sm font-semibold text-(--color-text-secondary) cursor-pointer"
-      >
-        {t("device.tech")}
-      </summary>
-      if (nodeInfo) {
-        <div
-          class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 text-sm text-(--color-text-secondary)"
-        >
-          <div>
-            <h3 class="field-label">{t("device.id")}</h3>
-            <div class="font-mono text-xs break-all">{nodeInfo.nodeId}</div>
-          </div>
-          <div class="space-y-1">
-            <div>
-              {`${t("overview.relay")}: ${
-                nodeInfo.nodeAddr.relayUrl || t("overview.directOnly")
-              }`}
-            </div>
-            <div>
-              {`${t("overview.addresses")}: ${
-                nodeInfo.nodeAddr.addresses?.length || 0
-              }`}
-            </div>
-            <div>{`${t("overview.watchers")}: ${nodeInfo.activeWatchers}`}</div>
-          </div>
-        </div>
-      } else if (nodeInfoError) {
-        <p class="pt-2 text-sm text-rose-700">{nodeInfoError}</p>
-      } else {
-        <p class="pt-2 text-sm text-(--color-text-muted)">
-          {t("overview.fetching")}
-        </p>
-      }
-    </details>
-  </div>
+  </>
 }
