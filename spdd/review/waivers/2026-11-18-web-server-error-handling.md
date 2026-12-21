@@ -1,6 +1,0 @@
-## 2026-11-18 — fix(web): harden static file errors, proxy aborts, headers, and MIME types
-
-- Scope: `packages/web/src/server.mts`, `packages/web/src/server.test.mts`
-- Why lightweight: targeted root-cause error-handling, abort-lifecycle, header-forwarding, and MIME-map fixes within the existing `packages/web/src/server.mts` HTTP server and `/api` proxy (guarded `fs.statSync`/`fs.readFileSync` with `realpathSync` containment for `index.html`, `createReadStream` error/close handling, `req.on("close")` settlement for aborted request bodies, upstream proxying over `node:http`/`node:https` with explicit socket destruction on downstream `res.on("close")` or timeout, `node:zlib` response decompression with compressed `content-encoding`/`content-length` header stripping, `expect` and hop-by-hop header filtering without auto-following redirects, multi-value `set-cookie` forwarding, and expanded static MIME types).
-- Risk check: confined to `packages/web/src/server.mts` and its integration test suite with no new modules, API endpoints, or spec changes; preserves `WEBHOST-001`, `WEBPROXY-001` through `WEBPROXY-004`, `WEBPATH-001` (`404` on unknown routes/directories), and `DELEGAUTH-001` verbatim request header forwarding.
-- Follow-up: none — verified with integration and unit tests in `packages/web/src/server.test.mts`.
