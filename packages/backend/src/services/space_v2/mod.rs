@@ -24,6 +24,7 @@ use std::sync::{Arc, RwLock};
 use anyhow::{Context, Result, anyhow, bail};
 use iroh::SecretKey;
 use iroh_blobs::Hash;
+use iroh_blobs::api::TempTag;
 use kinhive_protocol::{
     DeviceCertificate, HeadTracker, ManifestEntry, OwnedWindow, PageRef, SignedHead, SymKey,
     TermCertificate, VerifiedHead,
@@ -345,7 +346,7 @@ impl SpaceV2Service {
         // The genesis snapshot: an empty page set, its index blob and head.
         let index = kinhive_protocol::SnapshotIndex::build(0, Vec::new())?;
         let index_bytes = kinhive_protocol::encode_snapshot_index(&index)?;
-        let root = store_blob(state, &space_id, index_bytes).await?;
+        let (root, _genesis_index_tag) = store_blob(state, &space_id, index_bytes).await?;
         let head = sign_owner_head(
             &k_secret,
             &device,
@@ -591,11 +592,15 @@ pub async fn fold_space(store: &SqliteTicketStore, space_id: &str) -> Result<Opt
 }
 
 /// Stores `bytes` as a blob and registers its hash under `space_id`.
+///
+/// Returns the hash with the store's temporary tag; the caller holds the tag
+/// until the head that references the blob is emitted and its page set cached,
+/// so a reclaim sweep cannot collect the blob in between.
 pub(crate) async fn store_blob(
     state: &AppState,
     space_id: &str,
     bytes: Vec<u8>,
-) -> Result<[u8; 32]> {
+) -> Result<([u8; 32], TempTag)> {
     let hash = *blake3::hash(&bytes).as_bytes();
     let expected = Hash::from(hash);
     let tag = state
@@ -608,9 +613,8 @@ pub(crate) async fn store_blob(
     if *tag.as_ref() != expected {
         bail!("stored blob hash differs from its content hash");
     }
-    drop(tag);
     state.blob_share_index.register(expected, space_id).await;
-    Ok(hash)
+    Ok((hash, tag))
 }
 
 /// Reads a blob from the local store.

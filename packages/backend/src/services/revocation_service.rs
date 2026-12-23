@@ -340,7 +340,7 @@ pub async fn revoke_grants(
 
     // Owned v2 Spaces: a Read-revocation rotates the key epoch and its head
     // lands in this same append as the grant's deny entry (AUTH-050).
-    let (v2_events, v2_updates) =
+    let (v2_events, v2_updates, _v2_tags) =
         crate::services::space_v2::SpaceV2Service::revocation_events(state, removal)
             .await
             .map_err(|e| {

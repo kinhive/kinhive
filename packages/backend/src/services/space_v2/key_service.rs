@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use iroh::{EndpointId, SecretKey};
+use iroh_blobs::api::TempTag;
 use kinhive_protocol::{
     KeyEnvelope, KeyReleaseResponse, OwnedWindow, Right, SpaceId, envelope_lookup, open_epoch_key,
     seal_epoch_key,
@@ -202,7 +203,7 @@ impl super::SpaceV2Service {
             envelopes,
         };
         let bytes = postcard::to_stdvec(&set).context("encode envelope set")?;
-        let blob_hash = store_blob(state, space_id, bytes).await?;
+        let (blob_hash, _envelope_tag) = store_blob(state, space_id, bytes).await?;
         let projected = service
             .space_state(space_id)
             .await?
@@ -335,7 +336,7 @@ impl super::SpaceV2Service {
     pub async fn revocation_events(
         state: &AppState,
         removal: &GrantRemoval,
-    ) -> Result<(Vec<DomainEvent>, Vec<(String, Vec<V2Event>)>)> {
+    ) -> Result<(Vec<DomainEvent>, Vec<(String, Vec<V2Event>)>, Vec<TempTag>)> {
         let now = crate::services::window_service::now_secs();
         struct PerSpace {
             rotate: bool,
@@ -395,8 +396,9 @@ impl super::SpaceV2Service {
 
         let mut events = Vec::new();
         let mut updates = Vec::new();
+        let mut held_tags: Vec<TempTag> = Vec::new();
         for (space_id, entry) in per_space {
-            let v2_events = if entry.rotate {
+            let (v2_events, space_tags) = if entry.rotate {
                 Self::rotation_events(
                     state,
                     &space_id,
@@ -407,9 +409,19 @@ impl super::SpaceV2Service {
                 )
                 .await?
             } else {
-                Self::deny_update_events(state, &space_id, entry.grant_keys, entry.node_hashes, now)
-                    .await?
+                (
+                    Self::deny_update_events(
+                        state,
+                        &space_id,
+                        entry.grant_keys,
+                        entry.node_hashes,
+                        now,
+                    )
+                    .await?,
+                    Vec::new(),
+                )
             };
+            held_tags.extend(space_tags);
             for event in &v2_events {
                 events.push(v2_event(&space_id, event.clone()));
             }
@@ -417,7 +429,7 @@ impl super::SpaceV2Service {
                 updates.push((space_id, v2_events));
             }
         }
-        Ok((events, updates))
+        Ok((events, updates, held_tags))
     }
 
     /// Extends the newest head's deny registers with the given revoked grant

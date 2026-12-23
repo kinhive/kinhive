@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail};
 use iroh_blobs::Hash;
+use iroh_blobs::api::TempTag;
 use kinhive_protocol::{
     CHUNK_SIZE, CiphertextRef, ContentSealer, EntryKind, ManifestEntry, SnapshotIndex, SymKey,
     build_snapshot_pages, content_key, decode_page, decode_snapshot_index, decrypt_page,
@@ -82,6 +83,9 @@ impl SpaceV2Service {
         stored_content: &mut Vec<[u8; 32]>,
     ) -> Result<SequenceOutcome> {
         let service = &state.space_v2;
+        // Held until the head is emitted and its page set cached, so a reclaim
+        // sweep cannot collect a fresh blob that nothing references yet.
+        let mut held_tags: Vec<TempTag> = Vec::new();
         let keys = service
             .keys
             .load_space(space_id)?
@@ -140,7 +144,7 @@ impl SpaceV2Service {
                     bail!("{} changed while it was hashed", file.source.display());
                 }
                 source.seek(SeekFrom::Start(0)).await?;
-                let (hash, ciphertext_len) = store_encrypted_content(
+                let (hash, ciphertext_len, content_tag) = store_encrypted_content(
                     state,
                     space_id,
                     source,
@@ -152,6 +156,7 @@ impl SpaceV2Service {
                 .await
                 .with_context(|| format!("seal {}", file.source.display()))?;
                 stored_content.push(hash);
+                held_tags.push(content_tag);
                 ManifestEntry::file(
                     file.path.as_bytes().to_vec(),
                     size,
@@ -208,7 +213,8 @@ impl SpaceV2Service {
         let mut page_refs = Vec::with_capacity(built.len());
         let mut content_refs: BTreeSet<[u8; 32]> = BTreeSet::new();
         for page in &built {
-            let stored = store_blob(state, space_id, page.encoded.clone()).await?;
+            let (stored, page_tag) = store_blob(state, space_id, page.encoded.clone()).await?;
+            held_tags.push(page_tag);
             if stored != page.hash {
                 bail!("page hash mismatch while storing a snapshot page");
             }
@@ -224,7 +230,8 @@ impl SpaceV2Service {
         }
         let index = SnapshotIndex::build(epoch, page_refs)?;
         let index_bytes = encode_snapshot_index(&index)?;
-        let root = store_blob(state, space_id, index_bytes).await?;
+        let (root, index_tag) = store_blob(state, space_id, index_bytes).await?;
+        held_tags.push(index_tag);
         if snapshot_root(&encode_snapshot_index(&index)?) != root {
             bail!("snapshot root mismatch");
         }
@@ -363,8 +370,10 @@ impl SpaceV2Service {
         extra_denied_grants: Vec<[u8; 16]>,
         extra_denied_nodes: Vec<[u8; 32]>,
         now: u64,
-    ) -> Result<Vec<V2Event>> {
+    ) -> Result<(Vec<V2Event>, Vec<TempTag>)> {
         let service = &state.space_v2;
+        // Held until the caller emits the rotation and caches its page set.
+        let mut held_tags: Vec<TempTag> = Vec::new();
         let keys = service
             .keys
             .load_space(space_id)?
@@ -391,7 +400,8 @@ impl SpaceV2Service {
         let mut page_refs = Vec::with_capacity(built.len());
         let mut content_refs: BTreeSet<[u8; 32]> = BTreeSet::new();
         for page in &built {
-            let stored = store_blob(state, space_id, page.encoded.clone()).await?;
+            let (stored, page_tag) = store_blob(state, space_id, page.encoded.clone()).await?;
+            held_tags.push(page_tag);
             if stored != page.hash {
                 bail!("page hash mismatch while storing rotated pages");
             }
@@ -407,7 +417,8 @@ impl SpaceV2Service {
         }
         let index = SnapshotIndex::build(new_epoch, page_refs)?;
         let index_bytes = encode_snapshot_index(&index)?;
-        let root = store_blob(state, space_id, index_bytes).await?;
+        let (root, index_tag) = store_blob(state, space_id, index_bytes).await?;
+        held_tags.push(index_tag);
         let seq = latest.body().seq + 1;
 
         let mut denied_grants = projected.denied_grants();
@@ -473,7 +484,7 @@ impl SpaceV2Service {
             }
             slot.runtime.last_rotation_at = now;
         });
-        Ok(events)
+        Ok((events, held_tags))
     }
 
     /// Rotates the epoch and emits the rotation.
@@ -483,7 +494,7 @@ impl SpaceV2Service {
         cause: &str,
         now: u64,
     ) -> Result<u64> {
-        let events =
+        let (events, _held_tags) =
             Self::rotation_events(state, space_id, cause, Vec::new(), Vec::new(), now).await?;
         state.space_v2.emit(space_id, &events).await?;
         let epoch = events
@@ -651,7 +662,7 @@ async fn store_encrypted_content(
     total_len: u64,
     plaintext_hash: &[u8; 32],
     before: FileFingerprint,
-) -> Result<([u8; 32], u64)> {
+) -> Result<([u8; 32], u64, TempTag)> {
     let sealer = ContentSealer::new(key, total_len)?;
     let plaintext_hash = *plaintext_hash;
     let (tx, mut rx) = tokio::sync::mpsc::channel::<std::io::Result<bytes::Bytes>>(2);
@@ -670,7 +681,6 @@ async fn store_encrypted_content(
     let produced = producer.await.context("content encrypt task panicked")?;
     let tag = stored?;
     let hash: [u8; 32] = *tag.hash().as_bytes();
-    drop(tag);
     let (digest, blob_len) = match produced {
         Ok(finished) => finished,
         Err(err) => {
@@ -686,7 +696,7 @@ async fn store_encrypted_content(
         .blob_share_index
         .register(Hash::from(hash), space_id)
         .await;
-    Ok((hash, blob_len))
+    Ok((hash, blob_len, tag))
 }
 
 /// Stages a complete content blob that ended up unreferenced for reclaim; the
