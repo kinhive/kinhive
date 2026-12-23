@@ -64,6 +64,104 @@ impl SpaceV2Service {
         });
     }
 
+    /// Rebuilds the owner-side runtime of every owned, non-purged, non-removed
+    /// v2 Space from its retained heads and the blob store; run before the
+    /// node accepts connections.
+    pub async fn rebuild_owner_runtime(
+        state: &Arc<AppState>,
+        removed: &BTreeSet<String>,
+    ) -> Result<()> {
+        let ids: Vec<String> = state
+            .space_v2
+            .spaces_snapshot()
+            .into_iter()
+            .filter(|(id, space)| {
+                state.space_v2.is_owner(id)
+                    && !removed.contains(id)
+                    && !space.state.purged
+                    && space.state.is_v2()
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for space_id in ids {
+            Self::rebuild_owner_space(state, &space_id)
+                .await
+                .with_context(|| format!("rebuild the v2 runtime of {space_id}"))?;
+        }
+        Ok(())
+    }
+
+    async fn rebuild_owner_space(state: &Arc<AppState>, space_id: &str) -> Result<()> {
+        let service = &state.space_v2;
+        let projected = service
+            .space_state(space_id)
+            .await?
+            .ok_or_else(|| anyhow!("space {space_id} has no v2 state"))?;
+        let keys = service
+            .keys
+            .load_space(space_id)?
+            .ok_or_else(|| anyhow!("space {space_id} has no owner key material"))?;
+        let checkpoint = projected.compaction_checkpoint.unwrap_or(0);
+        let mut page_sets: BTreeMap<u64, PageSet> = BTreeMap::new();
+        let mut pages: BTreeMap<[u8; 32], (u16, u16)> = BTreeMap::new();
+        let mut hashes: BTreeSet<[u8; 32]> = BTreeSet::new();
+        for head in projected
+            .heads
+            .iter()
+            .filter(|head| head.body().seq >= checkpoint)
+        {
+            let root = head.body().root;
+            let Some(index_bytes) = read_blob(state, &root).await? else {
+                bail!(
+                    "snapshot index {} is missing from the store; refusing to serve {space_id}",
+                    hex::encode(root)
+                );
+            };
+            hashes.insert(root);
+            let index = decode_snapshot_index(&index_bytes)?;
+            let mut content_refs: BTreeSet<[u8; 32]> = BTreeSet::new();
+            for page_ref in index.pages.as_slice() {
+                let Some(page_bytes) = read_blob(state, &page_ref.hash).await? else {
+                    bail!(
+                        "snapshot page {} is missing from the store; refusing to serve {space_id}",
+                        hex::encode(page_ref.hash)
+                    );
+                };
+                let page = decode_page(&page_bytes)?;
+                if page_hash(&page_bytes) != page_ref.hash {
+                    bail!("page hash mismatch while rebuilding {space_id}");
+                }
+                for hash in page.storage.hashes() {
+                    content_refs.insert(*hash);
+                }
+                hashes.insert(page_ref.hash);
+                pages.insert(page_ref.hash, (page_ref.bucket, page_ref.part));
+            }
+            hashes.extend(content_refs.iter().copied());
+            page_sets.insert(
+                head.body().seq,
+                PageSet {
+                    pages: index.pages.as_slice().to_vec(),
+                    content_refs: content_refs.into_iter().collect(),
+                    key_epoch: index.key_epoch,
+                },
+            );
+        }
+        let entries = ensure_owner_entries(state, space_id, &projected, &keys).await?;
+        service.with_space(space_id, |slot| {
+            slot.runtime.entries = entries;
+            slot.runtime.entries_loaded = true;
+            slot.runtime.page_sets = page_sets;
+            slot.runtime.pages = pages;
+        });
+        let batch: Vec<Hash> = hashes.into_iter().map(Hash::from).collect();
+        state
+            .blob_share_index
+            .register_batch(&batch, space_id)
+            .await;
+        Ok(())
+    }
+
     /// Turns a full desired file set into the next snapshot and signs one head.
     ///
     /// Paths absent from `files` that the previous snapshot holds become
@@ -332,6 +430,15 @@ impl SpaceV2Service {
             .any(|head| head.body().seq == checkpoint_seq)
         {
             bail!("checkpoint head {checkpoint_seq} does not exist");
+        }
+        if projected
+            .latest_head()
+            .is_some_and(|head| head.body().seq > 0)
+            && self
+                .space(space_id)
+                .is_none_or(|space| space.runtime.page_sets.is_empty())
+        {
+            bail!("space {space_id} runtime is not rebuilt; refusing to compact");
         }
         let dropped = self.with_space(space_id, |slot| {
             let before = slot.runtime.page_sets.len();

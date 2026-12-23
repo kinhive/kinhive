@@ -26,8 +26,8 @@ use iroh::SecretKey;
 use iroh_blobs::Hash;
 use iroh_blobs::api::TempTag;
 use kinhive_protocol::{
-    DeviceCertificate, HeadTracker, ManifestEntry, OwnedWindow, PageRef, SignedHead, SymKey,
-    TermCertificate, VerifiedHead,
+    DeviceCertificate, HeadTracker, ManifestEntry, PageRef, SignedHead, SymKey, TermCertificate,
+    VerifiedHead,
 };
 
 use crate::AppState;
@@ -97,7 +97,9 @@ pub enum Freshness {
 pub struct JoinV2 {
     pub owner_node: String,
     pub owner_addr: Option<iroh::EndpointAddr>,
-    pub window: OwnedWindow,
+    /// The grant whose window this holder claims (hex grant id); the current
+    /// window is read from the ticket store.
+    pub grant_id: String,
     pub root_path: Option<String>,
     pub peers: Vec<iroh::EndpointId>,
 }
@@ -184,6 +186,32 @@ fn read_spaces(
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Rebuilds the runtime a folded Space state implies: the persisted join, the
+/// accepted head and a tracker seeded with it.
+fn runtime_from_state(state: &crate::domain::space_v2_reducer::V2State) -> SpaceRuntime {
+    let mut runtime = SpaceRuntime::default();
+    if let Some(join) = &state.join {
+        runtime.join = Some(JoinV2 {
+            owner_node: join.owner_addr.id.to_string(),
+            owner_addr: Some(join.owner_addr.clone()),
+            grant_id: join.grant_id.clone(),
+            root_path: join.root_path.clone(),
+            peers: Vec::new(),
+        });
+        runtime.freshness = Freshness::Unguaranteed;
+    }
+    if let Some(head) = &state.held_head
+        && let Ok(verified) = kinhive_protocol::verify_head(head)
+    {
+        let mut tracker = HeadTracker::new();
+        let _ = tracker.evaluate(&verified);
+        runtime.tracker = tracker;
+        runtime.held_head = Some(head.clone());
+        runtime.held_verified = Some(verified);
+    }
+    runtime
+}
+
 /// Whether a node serves `Head` for a Space given its cached state.
 fn serves_head_in(space: &SpaceV2, is_owner: bool) -> bool {
     (is_owner && space.state.latest_head().is_some())
@@ -246,25 +274,14 @@ impl SpaceV2Service {
             spaces: RwLock::new(HashMap::new()),
             sequencer: std::sync::Mutex::new(HashMap::new()),
         };
-        if !service.keys.any_space() {
-            // A node holding no v2 key never owned a v2 Space; the owner flag
-            // is still recomputed from the key store below.
-            service.refresh_issuing_flag();
-            return Ok(Arc::new(service));
-        }
         for stream_id in store.list_stream_ids("spacev2:").await? {
             let Some(space_id) = stream_id.strip_prefix("spacev2:") else {
                 continue;
             };
             if let Some(state) = fold_space(&store, space_id).await? {
+                let runtime = runtime_from_state(&state);
                 let mut spaces = lock_spaces(&service.spaces);
-                spaces.insert(
-                    space_id.to_owned(),
-                    SpaceV2 {
-                        state,
-                        runtime: SpaceRuntime::default(),
-                    },
-                );
+                spaces.insert(space_id.to_owned(), SpaceV2 { state, runtime });
             }
         }
         service.refresh_issuing_flag();

@@ -7,6 +7,7 @@
 //! envelopes, compaction and the serving toggle. The reducer is pure; the
 //! service materializes a space by folding its stream.
 
+use iroh::EndpointAddr;
 use kinhive_protocol::{DeviceCertificate, SignedHead, TermCertificate};
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +50,15 @@ pub enum V2Event {
     Compacted { checkpoint_seq: u64 },
     /// The holder-side serving toggle for this Space was switched.
     ServingToggled { serving: bool },
+    /// The holder joined this Space: the owner's address, the grant whose
+    /// window was claimed and the optional mirror root.
+    Joined {
+        owner_addr: EndpointAddr,
+        grant_id: String,
+        root_path: Option<String>,
+    },
+    /// The holder accepted a signed head as its newest held head.
+    HeadAccepted { head: SignedHead },
     /// The Space was purged: its Space secret and every epoch key were
     /// destroyed. `epochs` is the list of key epochs that existed.
     Purged { epochs: Vec<u64> },
@@ -109,6 +119,18 @@ pub struct V2State {
     pub compaction_checkpoint: Option<u64>,
     pub serving: bool,
     pub purged: bool,
+    /// Holder-side: the persisted join of this Space.
+    pub join: Option<JoinedSpace>,
+    /// Holder-side: the newest accepted signed head.
+    pub held_head: Option<SignedHead>,
+}
+
+/// The persisted join of a holder into an owned v2 Space.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JoinedSpace {
+    pub owner_addr: EndpointAddr,
+    pub grant_id: String,
+    pub root_path: Option<String>,
 }
 
 impl V2State {
@@ -233,6 +255,29 @@ impl V2Reducer {
             }
             V2Event::ServingToggled { serving } => {
                 next.serving = *serving;
+            }
+            V2Event::Joined {
+                owner_addr,
+                grant_id,
+                root_path,
+            } => {
+                next.engine = Some("v2".to_owned());
+                next.owner_node = owner_addr.id.to_string();
+                next.join = Some(JoinedSpace {
+                    owner_addr: owner_addr.clone(),
+                    grant_id: grant_id.clone(),
+                    root_path: root_path.clone(),
+                });
+            }
+            V2Event::HeadAccepted { head } => {
+                let newest = next
+                    .held_head
+                    .as_ref()
+                    .map(|held| (held.body().term, held.body().seq));
+                let incoming = (head.body().term, head.body().seq);
+                if newest.is_none_or(|newest| incoming >= newest) {
+                    next.held_head = Some(head.clone());
+                }
             }
             V2Event::Purged { .. } => {
                 next.purged = true;

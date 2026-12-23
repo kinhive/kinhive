@@ -18,7 +18,7 @@ use kinhive_protocol::{
 use tokio::io::AsyncReadExt;
 
 use crate::AppState;
-use crate::domain::space_v2_reducer::V2State;
+use crate::domain::space_v2_reducer::V2Event;
 use crate::reconciler::IncomingManifestEntry;
 
 use super::{Freshness, HeadSample, JoinV2, PageSet, SpaceV2, SpaceV2Service};
@@ -64,7 +64,6 @@ impl SpaceV2Service {
         window: &OwnedWindow,
         root_path: Option<String>,
     ) -> Result<()> {
-        let _ = state;
         let owner_string = owner_addr.id.to_string();
         let service = &state.space_v2;
         let already_registered = service.with_space(space_id, |slot| {
@@ -73,18 +72,23 @@ impl SpaceV2Service {
         if already_registered {
             bail!("space {space_id} is already registered on this node");
         }
+        let grant_id = crate::store::window_store::grant_id_hex(&window.body().grant_id);
+        service
+            .emit(
+                space_id,
+                &[V2Event::Joined {
+                    owner_addr: owner_addr.clone(),
+                    grant_id: grant_id.clone(),
+                    root_path: root_path.clone(),
+                }],
+            )
+            .await?;
         service.with_space(space_id, |slot| {
-            slot.state = V2State {
-                engine: Some("v2".to_owned()),
-                name: space_id.to_owned(),
-                owner_node: owner_string.clone(),
-                serving: false,
-                ..slot.state.clone()
-            };
+            slot.state.name = space_id.to_owned();
             slot.runtime.join = Some(JoinV2 {
                 owner_node: owner_string,
                 owner_addr: Some(owner_addr.clone()),
-                window: window.clone(),
+                grant_id,
                 root_path: root_path.clone(),
                 peers: Vec::new(),
             });
@@ -171,6 +175,15 @@ impl SpaceV2Service {
         let Some(join) = space.runtime.join.clone() else {
             bail!("space {space_id} has no join state");
         };
+        let window = match crate::services::window_service::newest_window(
+            &state.ticket_store,
+            &join.grant_id,
+        )
+        .await?
+        {
+            Some(window) => window,
+            None => bail!("space {space_id} has no window stored for its grant"),
+        };
         if space.runtime.tracker.is_halted() {
             return Ok(SyncOutcome {
                 halted: true,
@@ -185,7 +198,7 @@ impl SpaceV2Service {
             match crate::protocol::space::request_head_remote(
                 &state.endpoint,
                 source.clone(),
-                &join.window,
+                &window,
             )
             .await
             {
@@ -244,6 +257,11 @@ impl SpaceV2Service {
         if outcome.halted {
             return Ok(outcome);
         }
+        if let Some((head, _)) = &accepted {
+            service
+                .emit(space_id, &[V2Event::HeadAccepted { head: head.clone() }])
+                .await?;
+        }
         let (head, verified) = match accepted {
             Some(pair) => pair,
             None => {
@@ -282,7 +300,7 @@ impl SpaceV2Service {
             match crate::protocol::space::request_key_release_remote(
                 &state.endpoint,
                 owner,
-                &join.window,
+                &window,
             )
             .await
             {

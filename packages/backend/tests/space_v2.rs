@@ -9,12 +9,14 @@ mod common;
 
 use std::time::Duration;
 
+use axum::body::Body;
 use common::share_ticket_flow::create_share;
 use common::space_v2_helpers::{
     blob_bytes, entries, file, held_head, held_window, invite_for, join_v2, join_v2_fetch_only,
     learn_peer, newest_head, owner_with_v2_enabled, sequence, v2_share,
 };
-use common::support::{TestNode, wait_until};
+use common::support::{TestNode, json_body, wait_until};
+use http::{Request, StatusCode};
 use iroh_blobs::Hash;
 use kinhive_backend::config::AppConfig;
 use kinhive_backend::domain::edge_reducer::EdgeCapability;
@@ -27,6 +29,7 @@ use kinhive_protocol::{
     BoundedVec, EntryKind, HEAD_VERSION, HeadAcceptance, HeadBody, Right, SignedHead, SpaceId,
     TermCertificate, WindowRights, sign_head, verify_window,
 };
+use tower::ServiceExt;
 
 fn now() -> u64 {
     window_service::now_secs()
@@ -1801,10 +1804,10 @@ async fn missing_owner_page_refuses_to_sign() {
     sequence(&owner, &space_id, &[file("a.txt", b"one")])
         .await
         .unwrap();
-    let head = newest_head(&owner, &space_id);
+    let _ = space_id;
 
     // A node restored from its events and keys alone: no blob store carrying
-    // over. Nothing may sign a head over the missing snapshot.
+    // over. It refuses to serve rather than sign over the missing snapshot.
     let old_dir = owner.data_dir.path().to_owned();
     let _keep = owner.close_returning_dir().await;
     let restored = tempfile::tempdir().unwrap();
@@ -1823,26 +1826,155 @@ async fn missing_owner_page_refuses_to_sign() {
             std::fs::copy(entry.path(), &target).unwrap();
         }
     }
-    let owner = TestNode::start_in(restored).await.unwrap();
+    let restored = TestNode::start_in(restored).await;
+    match restored {
+        Ok(_) => panic!("a restore without the snapshot blobs must refuse to start"),
+        Err(err) => assert!(
+            format!("{err:#}").contains("snapshot index"),
+            "the failure names the missing snapshot index: {err:#}"
+        ),
+    }
+}
 
-    let result = SpaceV2Service::rotate_epoch(&owner.state, &space_id, "test", now()).await;
-    assert!(
-        result.is_err(),
-        "a missing index refuses to sign a rotation head"
-    );
-    assert_eq!(
-        newest_head(&owner, &space_id).hash(),
-        head.hash(),
-        "the head did not move"
-    );
+#[tokio::test]
+async fn owner_serves_pages_and_content_after_restart() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-owner-restart").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let content_hash = entries(&owner, &space_id)["a.txt"].live_refs()[0].hash;
+    let dir = owner.close_returning_dir().await;
+    let owner = TestNode::start_in(dir).await.unwrap();
+
     assert!(
         owner
             .state
             .space_v2
-            .key_store()
-            .epoch_key(&space_id, 1)
+            .space_references_hash(&space_id, &content_hash)
+    );
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert!(!outcome.key_pending);
+    assert_eq!(std::fs::read(root.path().join("a.txt")).unwrap(), b"one");
+    assert!(owner.state.space_v2.serves_hash_to(
+        &space_id,
+        &holder.state.our_node_id,
+        &Hash::from(content_hash)
+    ));
+}
+
+#[tokio::test]
+async fn holder_resumes_v2_sync_after_restart() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-holder-restart").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    let held_seq = held_head(&holder, &space_id).body().seq;
+
+    let dir = holder.close_returning_dir().await;
+    let holder = TestNode::start_in(dir).await.unwrap();
+    assert!(holder.state.space_v2.is_v2(&space_id));
+    assert!(
+        holder
+            .state
+            .space_v2
+            .space(&space_id)
             .unwrap()
-            .is_none(),
-        "no epoch key was staged for the refused rotation"
+            .runtime
+            .join
+            .is_some()
+    );
+    assert_eq!(held_head(&holder, &space_id).body().seq, held_seq);
+
+    let lower = sign_head_for(
+        &owner,
+        &space_id,
+        1,
+        0,
+        held_seq.saturating_sub(1),
+        [3; 32],
+        None,
+        vec![],
+        vec![],
+    );
+    assert_eq!(
+        holder.state.space_v2.offer_head(&space_id, &lower).unwrap(),
+        HeadAcceptance::Older,
+        "a lower head stays rejected after the restart"
+    );
+
+    sequence(&owner, &space_id, &[file("a.txt", b"two")])
+        .await
+        .unwrap();
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(outcome.accepted_seq, Some(held_seq + 1));
+    assert_eq!(std::fs::read(root.path().join("a.txt")).unwrap(), b"two");
+}
+
+#[tokio::test]
+async fn shares_list_includes_v2_spaces() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-listed").await.unwrap();
+    let listed = |node: &TestNode| {
+        let app = node.app.clone();
+        async move {
+            let resp = app
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/sharesList")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK);
+            json_body(resp).await.unwrap()
+        }
+    };
+    let json = listed(&owner).await;
+    let ids: Vec<&str> = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|space| space["id"].as_str())
+        .collect();
+    assert!(
+        ids.contains(&space_id.as_str()),
+        "an owned v2 Space is listed: {json}"
+    );
+
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    let json = listed(&holder).await;
+    let ids: Vec<&str> = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|space| space["id"].as_str())
+        .collect();
+    assert!(
+        ids.contains(&space_id.as_str()),
+        "a joined v2 Space is listed: {json}"
     );
 }

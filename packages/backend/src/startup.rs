@@ -414,6 +414,8 @@ pub async fn create_app_from_endpoint(
         indexed_hashes,
         "blob share index rebuilt from doc manifests"
     );
+    crate::services::space_v2::SpaceV2Service::rebuild_owner_runtime(&state, &removed_share_ids)
+        .await?;
 
     // Restore background sync workers. Write-capable spaces go through
     // start_bidirectional_sync so read-sync waits for the watcher baseline scan.
@@ -428,6 +430,11 @@ pub async fn create_app_from_endpoint(
     if let Ok(configs) = state.mirror_state.list_read_mirror_configs().await {
         for cfg in configs {
             if removed_share_ids.contains(&cfg.share_id) {
+                continue;
+            }
+            if state.space_v2.is_v2(&cfg.share_id) {
+                // A joined v2 Space has no docs namespace: the v2 sync loop
+                // owns it, the v1 mirror loop would only record a doc error.
                 continue;
             }
             match crate::domain::space::SpaceId::from_str(&cfg.share_id) {

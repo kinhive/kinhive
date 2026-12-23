@@ -137,6 +137,8 @@ impl DomainEvent {
                 V2Event::HeadSigned { .. } => "V2HeadSigned",
                 V2Event::Compacted { .. } => "V2Compacted",
                 V2Event::ServingToggled { .. } => "V2ServingToggled",
+                V2Event::Joined { .. } => "V2Joined",
+                V2Event::HeadAccepted { .. } => "V2HeadAccepted",
                 V2Event::Purged { .. } => "V2Purged",
                 V2Event::Unknown => "Unknown",
             },
