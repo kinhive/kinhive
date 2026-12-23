@@ -469,6 +469,8 @@ pub enum HeadAcceptance {
     Equivocation,
     /// The tracker already halted on an equivocation and accepts nothing.
     Halted,
+    /// The head was signed for another Space: rejected.
+    ForeignSpace,
 }
 
 /// A holder's head acceptance state for one Space.

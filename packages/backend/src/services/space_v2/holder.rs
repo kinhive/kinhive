@@ -61,12 +61,18 @@ impl SpaceV2Service {
         state: &Arc<AppState>,
         space_id: &str,
         owner_addr: iroh::EndpointAddr,
-        window: OwnedWindow,
+        window: &OwnedWindow,
         root_path: Option<String>,
     ) -> Result<()> {
         let _ = state;
         let owner_string = owner_addr.id.to_string();
         let service = &state.space_v2;
+        let already_registered = service.with_space(space_id, |slot| {
+            slot.runtime.join.is_some() || slot.state.engine.is_some()
+        });
+        if already_registered {
+            bail!("space {space_id} is already registered on this node");
+        }
         service.with_space(space_id, |slot| {
             slot.state = V2State {
                 engine: Some("v2".to_owned()),
@@ -142,6 +148,9 @@ impl SpaceV2Service {
         head: &SignedHead,
         verified: &VerifiedHead,
     ) -> HeadAcceptance {
+        if verified.space().to_string() != space_id {
+            return HeadAcceptance::ForeignSpace;
+        }
         self.with_space(space_id, |slot: &mut SpaceV2| {
             let verdict = slot.runtime.tracker.evaluate(verified);
             if verdict == HeadAcceptance::Accepted {
@@ -181,7 +190,7 @@ impl SpaceV2Service {
             .await
             {
                 Ok(Some(head)) => match verify_head(&head) {
-                    Ok(verified) => {
+                    Ok(verified) if verified.space().to_string() == space_id => {
                         samples.push(HeadSample {
                             node_id: source.id.to_string(),
                             term: Some(verified.term()),
@@ -190,7 +199,7 @@ impl SpaceV2Service {
                         });
                         verified_heads.push((source.id.to_string(), head, verified));
                     }
-                    Err(_) => samples.push(HeadSample {
+                    _ => samples.push(HeadSample {
                         node_id: source.id.to_string(),
                         term: None,
                         seq: None,
@@ -751,10 +760,26 @@ pub async fn join_v2_space(
     root_path: Option<String>,
 ) -> Result<crate::api_types::Share, crate::error::AppError> {
     use crate::error::AppError;
-    let _: kinhive_protocol::SpaceId = invite
+    let space_key: kinhive_protocol::SpaceId = invite
         .space_id
         .parse()
         .map_err(|_| AppError::bad_request("invalid space id in invite"))?;
+    if state.space_v2.knows(&invite.space_id) {
+        return Err(AppError::conflict(
+            "space is already owned or joined on this node",
+        ));
+    }
+    if state
+        .ticket_store
+        .removed_share_ids()
+        .await
+        .map_err(|error| AppError::internal(format!("removal projection failed: {error}")))?
+        .contains(&invite.space_id)
+    {
+        return Err(AppError::conflict(
+            "share was removed on this peer and cannot be joined again",
+        ));
+    }
     let owner_addr = nodes
         .first()
         .cloned()
@@ -786,6 +811,23 @@ pub async fn join_v2_space(
     };
     let window = crate::protocol::entitlement_claim::decode_window(window_encoded)
         .ok_or_else(|| AppError::internal("claim window did not decode"))?;
+    if window.body().anchor != space_key {
+        return Err(AppError::bad_request(
+            "claim window was issued for another space",
+        ));
+    }
+    let now = crate::services::window_service::now_secs();
+    if let Err(error) = kinhive_protocol::verify_window(
+        &window,
+        &state.endpoint.id(),
+        now,
+        state.config.space_skew_secs,
+        &kinhive_protocol::AllowAll,
+    ) {
+        return Err(AppError::bad_request(format!(
+            "claim window did not verify: {error:?}"
+        )));
+    }
     crate::services::window_service::store_holder_window(&state.ticket_store, &window)
         .await
         .map_err(|error| {
@@ -795,7 +837,7 @@ pub async fn join_v2_space(
         state,
         &invite.space_id,
         owner_addr.clone(),
-        window,
+        &window,
         root_path.clone(),
     )
     .await

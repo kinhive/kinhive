@@ -20,7 +20,7 @@ use iroh_docs::store::Query;
 
 use kinhive_backend::blob_auth::{
     BlobAccessDecision, BlobShareIndex, InternalBlobAllowList, ShareId, authorize_blob_access,
-    authorize_blob_batch,
+    authorize_blob_access_v2, authorize_blob_batch,
 };
 use kinhive_backend::domain::peer_reducer::PeerEvent;
 use kinhive_backend::domain::trust_reducer::TrustCaps;
@@ -184,14 +184,14 @@ async fn deny_paths_do_equal_work() -> Result<()> {
 
     let before = store.grant_projections();
     assert_eq!(
-        authorize_blob_access(&store, PEER, &unknown, &index, &internal).await,
+        authorize_blob_access_v2(&store, PEER, &unknown, &index, &internal, None).await,
         BlobAccessDecision::DenyUnknownHash
     );
     let unknown_work = store.grant_projections() - before;
 
     let before = store.grant_projections();
     assert_eq!(
-        authorize_blob_access(&store, PEER, &tracked, &index, &internal).await,
+        authorize_blob_access_v2(&store, PEER, &tracked, &index, &internal, None).await,
         BlobAccessDecision::DenyNoGrant
     );
     let no_grant_work = store.grant_projections() - before;
@@ -208,7 +208,7 @@ async fn deny_paths_do_equal_work() -> Result<()> {
     grant_share(&store, PEER, SHARE).await;
     let before = store.grant_projections();
     assert_eq!(
-        authorize_blob_access(&store, PEER, &allowed, &index, &internal).await,
+        authorize_blob_access_v2(&store, PEER, &allowed, &index, &internal, None).await,
         BlobAccessDecision::Allow
     );
     assert_eq!(
@@ -225,11 +225,11 @@ async fn deny_paths_do_equal_work() -> Result<()> {
     let (mut unknown_ns, mut no_grant_ns) = (0u128, 0u128);
     for _ in 0..SAMPLES {
         let started = std::time::Instant::now();
-        authorize_blob_access(&store, PEER, &unknown, &index, &internal).await;
+        authorize_blob_access_v2(&store, PEER, &unknown, &index, &internal, None).await;
         unknown_ns += started.elapsed().as_nanos();
 
         let started = std::time::Instant::now();
-        authorize_blob_access(&store, PEER, &tracked, &index, &internal).await;
+        authorize_blob_access_v2(&store, PEER, &tracked, &index, &internal, None).await;
         no_grant_ns += started.elapsed().as_nanos();
     }
     let (faster, slower) = if unknown_ns <= no_grant_ns {

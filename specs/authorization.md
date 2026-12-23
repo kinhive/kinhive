@@ -336,7 +336,7 @@ The `/kinhive/space/0` control plane mounts one request, `WindowRenew`, in the p
 
 <!-- Informed by: spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md -->
 
-**AUTH-052 (MUST).** A Fetch-only holder receives no key material; a Read holder receives the current key epoch only; the Space secret leaves no node. Bound tests: `fetch_only_holder_receives_no_key_material`, `reader_receives_only_the_current_epoch`. <!-- invariant: AUTH-052 -->
+**AUTH-052 (MUST).** A Fetch-only holder receives no key material; a Read holder receives the current key epoch only (the epoch the newest signed head names); the Space secret leaves no node. Bound tests: `fetch_only_holder_receives_no_key_material`, `reader_receives_only_the_current_epoch`, `revoked_reader_cannot_release_the_rotated_epoch`. <!-- invariant: AUTH-052 -->
 
 **AUTH-053 (MUST).** Removing a Read grant of an owned v2 Space rotates the key epoch in the same batch; the revoked holder cannot decrypt a page sequenced after it. Bound tests: `read_revocation_rotates_in_the_same_batch`, `revoked_reader_cannot_decrypt_after_rotation`. <!-- invariant: AUTH-053 -->
 

@@ -504,7 +504,7 @@ impl EntitlementClaimHandler {
         // An owned v2 Space signs its windows with the `K` in the key store.
         let v2 = self.space_v2.as_ref().or(issuing.space_v2.as_ref());
         if let Some(v2) = v2
-            && v2.is_v2(share_id).await
+            && v2.is_v2(share_id)
         {
             let key = v2.k_secret(share_id).ok().flatten()?;
             if created_grant.is_some() {

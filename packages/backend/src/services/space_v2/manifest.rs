@@ -40,7 +40,30 @@ pub struct SequenceOutcome {
     pub seq: u64,
 }
 
+/// Runtime state that follows a rotated head; cached only after the head's
+/// events are appended.
+pub struct RotationApply {
+    pub seq: u64,
+    pub page_set: PageSet,
+    pub pages: Vec<([u8; 32], u16, u16)>,
+    pub entries: BTreeMap<String, ManifestEntry>,
+    pub last_rotation_at: u64,
+}
+
 impl SpaceV2Service {
+    /// Caches the runtime of a rotation after its events were appended.
+    pub(crate) fn apply_rotation(&self, space_id: &str, apply: RotationApply) {
+        self.with_space(space_id, |slot| {
+            slot.runtime.entries = apply.entries;
+            slot.runtime.entries_loaded = true;
+            slot.runtime.page_sets.insert(apply.seq, apply.page_set);
+            for (hash, bucket, part) in apply.pages {
+                slot.runtime.pages.insert(hash, (bucket, part));
+            }
+            slot.runtime.last_rotation_at = apply.last_rotation_at;
+        });
+    }
+
     /// Turns a full desired file set into the next snapshot and signs one head.
     ///
     /// Paths absent from `files` that the previous snapshot holds become
@@ -56,6 +79,7 @@ impl SpaceV2Service {
         files: &[SnapshotFile],
         now: u64,
     ) -> Result<SequenceOutcome> {
+        let _guard = state.space_v2.lock_sequencer(space_id).await;
         let mut stored_content = Vec::new();
         let outcome =
             Self::sequence_snapshot_pass(state, space_id, files, now, &mut stored_content).await;
@@ -268,6 +292,7 @@ impl SpaceV2Service {
             .await?;
         service.with_space(space_id, |slot| {
             slot.runtime.entries = next;
+            slot.runtime.entries_loaded = true;
             slot.runtime.page_sets.insert(
                 seq,
                 PageSet {
@@ -296,6 +321,7 @@ impl SpaceV2Service {
         space_id: &str,
         checkpoint_seq: u64,
     ) -> Result<usize> {
+        let _guard = state.space_v2.lock_sequencer(space_id).await;
         let projected = self
             .space_state(space_id)
             .await?
@@ -330,8 +356,12 @@ impl SpaceV2Service {
                         .collect()
                 })
                 .unwrap_or_default();
+            let head_epoch = projected
+                .latest_head()
+                .map(|head| head.body().key_epoch)
+                .ok_or_else(|| anyhow!("space {space_id} has no signed head"))?;
             for epoch in keys.epoch_keys.keys() {
-                if *epoch != keys.epoch && !retained_epochs.contains(epoch) {
+                if *epoch != head_epoch && !retained_epochs.contains(epoch) {
                     let _ = self.keys.remove_epoch_key(space_id, *epoch);
                 }
             }
@@ -343,6 +373,7 @@ impl SpaceV2Service {
     /// Purge (crypto-shredding): destroys the Space secret and every epoch key
     /// and records the purge.
     pub async fn purge(&self, space_id: &str) -> Result<()> {
+        let _guard = self.lock_sequencer(space_id).await;
         let projected = self
             .space_state(space_id)
             .await?
@@ -353,6 +384,7 @@ impl SpaceV2Service {
         self.with_space(space_id, |slot| {
             slot.runtime.epoch_keys.clear();
             slot.runtime.entries.clear();
+            slot.runtime.entries_loaded = false;
         });
         Ok(())
     }
@@ -370,7 +402,7 @@ impl SpaceV2Service {
         extra_denied_grants: Vec<[u8; 16]>,
         extra_denied_nodes: Vec<[u8; 32]>,
         now: u64,
-    ) -> Result<(Vec<V2Event>, Vec<TempTag>)> {
+    ) -> Result<(Vec<V2Event>, RotationApply, Vec<TempTag>)> {
         let service = &state.space_v2;
         // Held until the caller emits the rotation and caches its page set.
         let mut held_tags: Vec<TempTag> = Vec::new();
@@ -392,7 +424,6 @@ impl SpaceV2Service {
         let (_epoch_key, epoch) = current_epoch_key(&keys, &projected)?;
         let new_epoch = epoch + 1;
         let new_key = super::random_key();
-        service.keys.put_epoch_key(space_id, new_epoch, new_key)?;
 
         let entries_map = ensure_owner_entries(state, space_id, &projected, &keys).await?;
         let entries: Vec<ManifestEntry> = entries_map.values().cloned().collect();
@@ -468,23 +499,24 @@ impl SpaceV2Service {
             },
             V2Event::HeadSigned { head: head.clone() },
         ];
-        service.with_space(space_id, |slot| {
-            slot.runtime.page_sets.insert(
-                seq,
-                PageSet {
-                    pages: index.pages.as_slice().to_vec(),
-                    content_refs: content_refs.into_iter().collect(),
-                    key_epoch: new_epoch,
-                },
-            );
-            for page in &built {
-                slot.runtime
-                    .pages
-                    .insert(page.hash, (page.bucket, page.part));
-            }
-            slot.runtime.last_rotation_at = now;
-        });
-        Ok((events, held_tags))
+        let apply = RotationApply {
+            seq,
+            page_set: PageSet {
+                pages: index.pages.as_slice().to_vec(),
+                content_refs: content_refs.into_iter().collect(),
+                key_epoch: new_epoch,
+            },
+            pages: built
+                .iter()
+                .map(|page| (page.hash, page.bucket, page.part))
+                .collect(),
+            entries: entries_map,
+            last_rotation_at: now,
+        };
+        // The new epoch key lands right before the events are handed out: the
+        // head names it, so a release can serve it the moment the head exists.
+        service.keys.stage_epoch_key(space_id, new_epoch, new_key)?;
+        Ok((events, apply, held_tags))
     }
 
     /// Rotates the epoch and emits the rotation.
@@ -494,9 +526,17 @@ impl SpaceV2Service {
         cause: &str,
         now: u64,
     ) -> Result<u64> {
-        let (events, _held_tags) =
+        let _guard = state.space_v2.lock_sequencer(space_id).await;
+        let (events, apply, _held_tags) =
             Self::rotation_events(state, space_id, cause, Vec::new(), Vec::new(), now).await?;
-        state.space_v2.emit(space_id, &events).await?;
+        if let Err(err) = state.space_v2.emit(space_id, &events).await {
+            let _ = state
+                .space_v2
+                .keys
+                .remove_epoch_key(space_id, apply.page_set.key_epoch);
+            return Err(err);
+        }
+        state.space_v2.apply_rotation(space_id, apply);
         let epoch = events
             .iter()
             .find_map(|event| match event {
@@ -827,12 +867,18 @@ async fn encrypt_file_inner(
 /// The current epoch key from the key store, checked against the projection.
 fn current_epoch_key(
     keys: &super::SpaceKeys,
-    _projected: &crate::domain::space_v2_reducer::V2State,
+    projected: &crate::domain::space_v2_reducer::V2State,
 ) -> Result<(SymKey, u64)> {
+    let epoch = projected
+        .latest_head()
+        .map(|head| head.body().key_epoch)
+        .ok_or_else(|| anyhow!("space has no signed head"))?;
     let key = keys
-        .current_epoch_key()
-        .ok_or_else(|| anyhow!("key store holds no current epoch key"))?;
-    Ok((key, keys.epoch))
+        .epoch_keys
+        .get(&epoch)
+        .copied()
+        .ok_or_else(|| anyhow!("key store holds no key for head epoch {epoch}"))?;
+    Ok((key, epoch))
 }
 
 /// Loads the current snapshot entries for an owner: from the runtime cache, or
@@ -844,18 +890,18 @@ pub(crate) async fn ensure_owner_entries(
     keys: &super::SpaceKeys,
 ) -> Result<BTreeMap<String, ManifestEntry>> {
     if let Some(space) = state.space_v2.space(space_id)
-        && !space.runtime.entries.is_empty()
+        && space.runtime.entries_loaded
     {
         return Ok(space.runtime.entries);
     }
     let Some(latest) = projected.latest_head() else {
         return Ok(BTreeMap::new());
     };
-    if latest.body().seq == 0 && latest.body().root == [0u8; 32] {
-        return Ok(BTreeMap::new());
-    }
     let Some(index_bytes) = read_blob(state, &latest.body().root).await? else {
-        return Ok(BTreeMap::new());
+        bail!(
+            "snapshot index {} is missing from the store; refusing to sign",
+            hex::encode(latest.body().root)
+        );
     };
     let index = decode_snapshot_index(&index_bytes)?;
     let epoch_key = keys
@@ -866,7 +912,10 @@ pub(crate) async fn ensure_owner_entries(
     let mut entries = BTreeMap::new();
     for page_ref in index.pages.as_slice() {
         let Some(page_bytes) = read_blob(state, &page_ref.hash).await? else {
-            continue;
+            bail!(
+                "snapshot page {} is missing from the store; refusing to sign",
+                hex::encode(page_ref.hash)
+            );
         };
         let page = decode_page(&page_bytes)?;
         if page_hash(&page_bytes) != page_ref.hash {

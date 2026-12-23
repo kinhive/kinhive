@@ -36,7 +36,7 @@ use crate::store::event_emitter::{emit_strict, v2_event};
 use crate::store::ticket_store::SqliteTicketStore;
 
 pub use key_store::{KeyStore, SpaceKeys};
-pub use manifest::{SequenceOutcome, SnapshotFile};
+pub use manifest::{RotationApply, SequenceOutcome, SnapshotFile};
 
 /// Prefix of the ticket string a v2 invite carries. It intentionally is not an
 /// `iroh-docs` `DocTicket`: a v2 Space has no namespace.
@@ -107,6 +107,9 @@ pub struct JoinV2 {
 pub struct SpaceRuntime {
     /// The current snapshot's entries, keyed by path.
     pub entries: BTreeMap<String, ManifestEntry>,
+    /// Whether `entries` reflects the newest head (an empty snapshot differs
+    /// from a runtime that has not loaded one yet).
+    pub entries_loaded: bool,
     /// Retained page sets, keyed by head sequence number.
     pub page_sets: BTreeMap<u64, PageSet>,
     /// Held page hashes and their `(bucket, part)`.
@@ -154,6 +157,7 @@ pub struct SpaceV2Service {
     pub(crate) keys: KeyStore,
     creation_enabled: AtomicBool,
     spaces: RwLock<HashMap<String, SpaceV2>>,
+    sequencer: std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl std::fmt::Debug for SpaceV2Service {
@@ -180,6 +184,53 @@ fn read_spaces(
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Whether a node serves `Head` for a Space given its cached state.
+fn serves_head_in(space: &SpaceV2, is_owner: bool) -> bool {
+    (is_owner && space.state.latest_head().is_some())
+        || (space.state.serving && space.runtime.held_head.is_some())
+}
+
+/// The newest signed head this node holds for a cached Space: the owner's
+/// latest signed head, or the head a holder accepted.
+fn newest_head_in(space: &SpaceV2) -> Option<&SignedHead> {
+    space
+        .state
+        .latest_head()
+        .or(space.runtime.held_head.as_ref())
+}
+
+/// Whether a cached Space references `hash`: a content reference of a held
+/// page set, a page hash, or a snapshot index hash (a head root).
+fn space_references_hash_in(space: &SpaceV2, hash: &[u8; 32]) -> bool {
+    if space
+        .state
+        .heads
+        .iter()
+        .any(|head| head.body().root == *hash)
+    {
+        return true;
+    }
+    if let Some(head) = &space.runtime.held_head
+        && head.body().root == *hash
+    {
+        return true;
+    }
+    if space.runtime.pages.contains_key(hash) {
+        return true;
+    }
+    for set in space.runtime.page_sets.values() {
+        if set.content_refs.contains(hash) || set.pages.iter().any(|page| page.hash == *hash) {
+            return true;
+        }
+    }
+    space.runtime.entries.values().any(|entry| {
+        entry
+            .live_refs()
+            .iter()
+            .any(|reference| reference.hash == *hash)
+    })
+}
+
 impl SpaceV2Service {
     /// Builds the service and folds every `spacev2:{space_id}` stream.
     pub async fn load(
@@ -193,6 +244,7 @@ impl SpaceV2Service {
             keys,
             creation_enabled: AtomicBool::new(creation_enabled),
             spaces: RwLock::new(HashMap::new()),
+            sequencer: std::sync::Mutex::new(HashMap::new()),
         };
         if !service.keys.any_space() {
             // A node holding no v2 key never owned a v2 Space; the owner flag
@@ -251,14 +303,31 @@ impl SpaceV2Service {
         self.keys.has_space_key(space_id)
     }
 
-    /// Whether `space_id` is an owned v2 Space this node knows about.
-    pub async fn is_v2(&self, space_id: &str) -> bool {
-        self.space_state(space_id)
-            .await
-            .ok()
-            .flatten()
-            .map(|state| state.is_v2())
-            .unwrap_or(false)
+    /// Whether `space_id` is a v2 Space this node knows about in its cache.
+    pub fn is_v2(&self, space_id: &str) -> bool {
+        read_spaces(&self.spaces)
+            .get(space_id)
+            .is_some_and(|space| space.state.is_v2())
+    }
+
+    /// Whether this node already holds state for `space_id` (owned or joined).
+    pub fn knows(&self, space_id: &str) -> bool {
+        read_spaces(&self.spaces).contains_key(space_id)
+    }
+
+    /// Serializes head-signing work per Space: one guard from reading the
+    /// newest head through the append and the runtime cache update.
+    pub(crate) async fn lock_sequencer(&self, space_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let mutex = {
+            let mut map = self
+                .sequencer
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            map.entry(space_id.to_owned())
+                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+                .clone()
+        };
+        mutex.lock_owned().await
     }
 
     /// Folds `spacev2:{space_id}` fresh from the store.
@@ -301,6 +370,17 @@ impl SpaceV2Service {
     pub(crate) async fn emit(&self, space_id: &str, events: &[V2Event]) -> Result<()> {
         if events.is_empty() {
             return Ok(());
+        }
+        for event in events {
+            if let V2Event::HeadSigned { head } = event {
+                let cached_prev = read_spaces(&self.spaces)
+                    .get(space_id)
+                    .and_then(|space| space.state.latest_head())
+                    .map(|head| head.hash());
+                if head.body().prev != cached_prev {
+                    bail!("v2 head does not extend the cached newest head");
+                }
+            }
         }
         let domain: Vec<_> = events
             .iter()
@@ -387,6 +467,7 @@ impl SpaceV2Service {
         state.space_v2.emit(&space_id, &events).await?;
 
         state.space_v2.with_space(&space_id, |slot| {
+            slot.runtime.entries_loaded = true;
             slot.runtime.page_sets.insert(
                 0,
                 PageSet {
@@ -441,13 +522,10 @@ impl SpaceV2Service {
     /// Whether this node serves `Head` for `space_id`: the owner's node, or
     /// any node with serving activated that holds a verified head.
     pub fn serves_head_for(&self, space_id: &str) -> bool {
-        let Some(space) = self.space(space_id) else {
-            return false;
-        };
-        if self.is_owner(space_id) && space.state.latest_head().is_some() {
-            return true;
-        }
-        space.state.serving && space.runtime.held_head.is_some()
+        let spaces = read_spaces(&self.spaces);
+        spaces
+            .get(space_id)
+            .is_some_and(|space| serves_head_in(space, self.is_owner(space_id)))
     }
 
     /// Whether this node holds a verified head for any joined Space.
@@ -459,44 +537,19 @@ impl SpaceV2Service {
 
     /// Whether this node serves `Head` for any Space.
     pub fn serves_head(&self) -> bool {
-        read_spaces(&self.spaces)
-            .keys()
-            .any(|space_id| self.serves_head_for(space_id))
+        let spaces = read_spaces(&self.spaces);
+        spaces
+            .iter()
+            .any(|(space_id, space)| serves_head_in(space, self.is_owner(space_id)))
     }
 
     /// Whether `space_id` references `hash`: a content reference of a held
     /// page set, a page hash, or a snapshot index hash (a head root).
     pub fn space_references_hash(&self, space_id: &str, hash: &[u8; 32]) -> bool {
-        let Some(space) = self.space(space_id) else {
-            return false;
-        };
-        if space
-            .state
-            .heads
-            .iter()
-            .any(|head| head.body().root == *hash)
-        {
-            return true;
-        }
-        if let Some(head) = &space.runtime.held_head
-            && head.body().root == *hash
-        {
-            return true;
-        }
-        if space.runtime.pages.contains_key(hash) {
-            return true;
-        }
-        for set in space.runtime.page_sets.values() {
-            if set.content_refs.contains(hash) || set.pages.iter().any(|page| page.hash == *hash) {
-                return true;
-            }
-        }
-        space.runtime.entries.values().any(|entry| {
-            entry
-                .live_refs()
-                .iter()
-                .any(|reference| reference.hash == *hash)
-        })
+        let spaces = read_spaces(&self.spaces);
+        spaces
+            .get(space_id)
+            .is_some_and(|space| space_references_hash_in(space, hash))
     }
 
     /// The owned v2 byte-plane decision (R6): serve `hash` to
@@ -504,14 +557,15 @@ impl SpaceV2Service {
     /// referencing it, unless the requester is on that Space's byte-plane deny
     /// register in the newest head this node holds.
     pub fn serves_hash_to(&self, space_id: &str, requester_node: &str, hash: &Hash) -> bool {
-        let Some(space) = self.space(space_id) else {
+        let spaces = read_spaces(&self.spaces);
+        let Some(space) = spaces.get(space_id) else {
             return false;
         };
         if !space.state.serving {
             return false;
         }
         let hash: [u8; 32] = *hash.as_bytes();
-        if !self.space_references_hash(space_id, &hash) {
+        if !space_references_hash_in(space, &hash) {
             return false;
         }
         let Ok(requester) = requester_node.parse::<iroh::EndpointId>() else {
@@ -521,7 +575,10 @@ impl SpaceV2Service {
             return false;
         };
         let deny_hash = kinhive_protocol::deny_node_hash(&space_key, &requester);
-        !space.state.denied_nodes().contains(&deny_hash)
+        match newest_head_in(space) {
+            Some(head) => !head.body().denied_nodes.as_slice().contains(&deny_hash),
+            None => true,
+        }
     }
 
     /// Whether any held head's deny register denies `entry`.

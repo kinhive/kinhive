@@ -144,7 +144,7 @@ pub async fn remove_share(
     let share_id = crate::domain::space::SpaceId::from_str(share_id_str)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
 
-    if state.space_v2.is_v2(share_id_str).await {
+    if state.space_v2.is_v2(share_id_str) {
         return remove_v2_share(state, share_id, share_id_str, purge).await;
     }
 

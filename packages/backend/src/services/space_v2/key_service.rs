@@ -20,7 +20,7 @@ use crate::domain::space_v2_reducer::V2Event;
 use crate::services::revocation_service::GrantRemoval;
 use crate::store::event_emitter::v2_event;
 
-use super::{random_key, store_blob};
+use super::{RotationApply, random_key, store_blob};
 
 /// Version of the K2 envelope-set blob.
 pub const ENVELOPE_SET_VERSION: u8 = 1;
@@ -92,7 +92,19 @@ impl super::SpaceV2Service {
         if !self.owner_device_in_standing(space_id, window) {
             return Ok(None);
         }
-        let Some((epoch, key)) = self.keys.current_epoch(space_id)? else {
+        let Some(head) = projected.latest_head() else {
+            return Ok(None);
+        };
+        if head
+            .body()
+            .denied_grants
+            .as_slice()
+            .contains(&window.body().grant_id)
+        {
+            return Ok(None);
+        }
+        let epoch = head.body().key_epoch;
+        let Some(key) = self.keys.epoch_key(space_id, epoch)? else {
             return Ok(None);
         };
         let grant_id = crate::store::window_store::grant_id_hex(&window.body().grant_id);
@@ -180,11 +192,27 @@ impl super::SpaceV2Service {
         holders: &[EndpointId],
         now: u64,
     ) -> Result<[u8; 32]> {
+        let _guard = state.space_v2.lock_sequencer(space_id).await;
         let service = &state.space_v2;
-        let Some((epoch, epoch_key)) = service.keys.current_epoch(space_id)? else {
-            return Err(anyhow!("space {space_id} has no epoch key to seal"));
-        };
         let space_key: SpaceId = space_id.parse()?;
+        let projected = service
+            .space_state(space_id)
+            .await?
+            .ok_or_else(|| anyhow!("space {space_id} has no state"))?;
+        let latest = projected
+            .latest_head()
+            .cloned()
+            .ok_or_else(|| anyhow!("space {space_id} has no head"))?;
+        let keys = service
+            .keys
+            .load_space(space_id)?
+            .ok_or_else(|| anyhow!("space {space_id} has no owner key material"))?;
+        let epoch = latest.body().key_epoch;
+        let epoch_key = keys
+            .epoch_keys
+            .get(&epoch)
+            .copied()
+            .ok_or_else(|| anyhow!("key store holds no key for head epoch {epoch}"))?;
         let mut envelopes = Vec::with_capacity(holders.len());
         let mut sealed_events = Vec::new();
         for holder in holders {
@@ -204,18 +232,6 @@ impl super::SpaceV2Service {
         };
         let bytes = postcard::to_stdvec(&set).context("encode envelope set")?;
         let (blob_hash, _envelope_tag) = store_blob(state, space_id, bytes).await?;
-        let projected = service
-            .space_state(space_id)
-            .await?
-            .ok_or_else(|| anyhow!("space {space_id} has no state"))?;
-        let latest = projected
-            .latest_head()
-            .cloned()
-            .ok_or_else(|| anyhow!("space {space_id} has no head"))?;
-        let keys = service
-            .keys
-            .load_space(space_id)?
-            .ok_or_else(|| anyhow!("space {space_id} has no owner key material"))?;
         let device = state.endpoint.secret_key().clone();
         let term_certificate = projected
             .term_certificate
@@ -336,7 +352,11 @@ impl super::SpaceV2Service {
     pub async fn revocation_events(
         state: &AppState,
         removal: &GrantRemoval,
-    ) -> Result<(Vec<DomainEvent>, Vec<(String, Vec<V2Event>)>, Vec<TempTag>)> {
+    ) -> Result<(
+        Vec<DomainEvent>,
+        Vec<(String, Vec<V2Event>, Option<RotationApply>)>,
+        Vec<TempTag>,
+    )> {
         let now = crate::services::window_service::now_secs();
         struct PerSpace {
             rotate: bool,
@@ -345,16 +365,17 @@ impl super::SpaceV2Service {
         }
         let mut per_space: BTreeMap<String, PerSpace> = BTreeMap::new();
         for revoked in &removal.grants {
-            let Ok(Some(grant)) = state
+            if !state.space_v2.is_v2(&revoked.share_id) {
+                continue;
+            }
+            let Some(grant) = state
                 .ticket_store
                 .projected_active_peer_grant_for_node_share(&revoked.node_id, &revoked.share_id)
                 .await
+                .context("load grant for v2 revocation")?
             else {
                 continue;
             };
-            if !state.space_v2.is_v2(&revoked.share_id).await {
-                continue;
-            }
             let Ok(space_key) = revoked.share_id.parse::<SpaceId>() else {
                 continue;
             };
@@ -365,8 +386,7 @@ impl super::SpaceV2Service {
                 .ticket_store
                 .materialize_grant(&grant.grant_id)
                 .await
-                .ok()
-                .flatten();
+                .context("materialize grant for v2 revocation")?;
             let capability = record
                 .as_ref()
                 .map(|record| record.state.capability.clone())
@@ -398,8 +418,8 @@ impl super::SpaceV2Service {
         let mut updates = Vec::new();
         let mut held_tags: Vec<TempTag> = Vec::new();
         for (space_id, entry) in per_space {
-            let (v2_events, space_tags) = if entry.rotate {
-                Self::rotation_events(
+            let (v2_events, rotation, space_tags) = if entry.rotate {
+                let (events, apply, tags) = Self::rotation_events(
                     state,
                     &space_id,
                     "read-revocation",
@@ -407,7 +427,8 @@ impl super::SpaceV2Service {
                     entry.node_hashes,
                     now,
                 )
-                .await?
+                .await?;
+                (events, Some(apply), tags)
             } else {
                 (
                     Self::deny_update_events(
@@ -418,6 +439,7 @@ impl super::SpaceV2Service {
                         now,
                     )
                     .await?,
+                    None,
                     Vec::new(),
                 )
             };
@@ -426,7 +448,7 @@ impl super::SpaceV2Service {
                 events.push(v2_event(&space_id, event.clone()));
             }
             if !v2_events.is_empty() {
-                updates.push((space_id, v2_events));
+                updates.push((space_id, v2_events, rotation));
             }
         }
         Ok((events, updates, held_tags))
@@ -441,6 +463,7 @@ impl super::SpaceV2Service {
         denied_grants: Vec<[u8; 16]>,
         denied_nodes: &[EndpointId],
     ) -> Result<()> {
+        let _guard = state.space_v2.lock_sequencer(space_id).await;
         let space_key: SpaceId = space_id.parse()?;
         let node_hashes: Vec<[u8; 32]> = denied_nodes
             .iter()

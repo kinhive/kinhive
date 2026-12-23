@@ -82,7 +82,7 @@ async fn v2_space_creates_no_docs_namespace() {
         futures_util::StreamExt::next(&mut list).await.is_none(),
         "creating a v2 share must not create an iroh-docs namespace"
     );
-    assert!(owner.state.space_v2.is_v2(&space_id).await);
+    assert!(owner.state.space_v2.is_v2(&space_id));
     assert!(owner.state.space_v2.serves_head_for(&space_id));
     assert!(owner.state.space_v2.serves_head());
 }
@@ -157,11 +157,11 @@ async fn engine_is_fixed_at_creation() {
     let node = TestNode::start().await.unwrap();
     let v1_share = create_share(&node, "v1", None).await.unwrap();
     let v1_id = v1_share["id"].as_str().unwrap().to_owned();
-    assert!(!node.state.space_v2.is_v2(&v1_id).await);
+    assert!(!node.state.space_v2.is_v2(&v1_id));
 
     node.state.space_v2.set_creation_enabled(true);
     let v2_id = v2_share(&node, "v2").await.unwrap();
-    assert!(node.state.space_v2.is_v2(&v2_id).await);
+    assert!(node.state.space_v2.is_v2(&v2_id));
     let heads_after_create = node
         .state
         .space_v2
@@ -173,8 +173,8 @@ async fn engine_is_fixed_at_creation() {
         .len();
 
     node.state.space_v2.set_creation_enabled(false);
-    assert!(!node.state.space_v2.is_v2(&v1_id).await);
-    assert!(node.state.space_v2.is_v2(&v2_id).await);
+    assert!(!node.state.space_v2.is_v2(&v1_id));
+    assert!(node.state.space_v2.is_v2(&v2_id));
     assert_eq!(
         node.state
             .space_v2
@@ -361,14 +361,15 @@ async fn reader_receives_only_the_current_epoch() {
     SpaceV2Service::rotate_epoch(&owner.state, &space_id, "scheduled", now())
         .await
         .unwrap();
-    let (epoch1, key1) = owner
+    let head = newest_head(&owner, &space_id);
+    assert_eq!(head.body().key_epoch, 1);
+    let key1 = owner
         .state
         .space_v2
         .key_store()
-        .current_epoch(&space_id)
+        .epoch_key(&space_id, 1)
         .unwrap()
         .unwrap();
-    assert_eq!(epoch1, 1);
     assert_ne!(key0, key1);
 
     let response = kinhive_backend::protocol::space::request_key_release_remote(
@@ -429,11 +430,11 @@ async fn read_revocation_rotates_in_the_same_batch() {
         })
         .unwrap()
     };
-    let (_, key0) = owner
+    let key0 = owner
         .state
         .space_v2
         .key_store()
-        .current_epoch(&space_id)
+        .epoch_key(&space_id, 0)
         .unwrap()
         .unwrap();
 
@@ -466,17 +467,16 @@ async fn read_revocation_rotates_in_the_same_batch() {
 
     let space_state = owner.state.space_v2.space(&space_id).unwrap().state;
     assert_eq!(space_state.key_epoch, 1);
-    let (epoch, key1) = owner
+    let head = newest_head(&owner, &space_id);
+    assert_eq!(head.body().key_epoch, 1);
+    let key1 = owner
         .state
         .space_v2
         .key_store()
-        .current_epoch(&space_id)
+        .epoch_key(&space_id, 1)
         .unwrap()
         .unwrap();
-    assert_eq!(epoch, 1);
     assert_ne!(key0, key1);
-    let head = newest_head(&owner, &space_id);
-    assert_eq!(head.body().key_epoch, 1);
     assert!(
         head.body().denied_grants.as_slice().contains(&grant_key),
         "the rotation head carries the revoked grant id"
@@ -1673,5 +1673,176 @@ async fn a_failed_sequence_pass_stages_its_blob_for_reclaim() {
         staged.len(),
         1,
         "the blob sealed before the failure is staged for reclaim: {staged:?}"
+    );
+}
+
+#[tokio::test]
+async fn revoked_reader_cannot_release_the_rotated_epoch() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-revoke-release").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    let window = held_window(&holder, &space_id).await;
+
+    let released = owner
+        .state
+        .space_v2
+        .release_current_epoch(&space_id, &window, now())
+        .await
+        .unwrap()
+        .expect("a Read holder gets the current epoch");
+    assert_eq!(released.epoch, 0);
+
+    let grants = owner
+        .state
+        .ticket_store
+        .projected_peer_grants_for_share(&space_id)
+        .await
+        .unwrap();
+    let grant = grants
+        .iter()
+        .find(|grant| grant.node_id == holder.state.endpoint.id().to_string())
+        .expect("holder's grant")
+        .clone();
+    let removal = GrantRemoval {
+        grants: vec![RevokedGrant {
+            node_id: grant.node_id.clone(),
+            share_id: space_id.clone(),
+        }],
+        ..GrantRemoval::default()
+    };
+    kinhive_backend::services::revocation_service::revoke_grants(
+        &owner.state,
+        &removal,
+        Vec::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(newest_head(&owner, &space_id).body().key_epoch, 1);
+
+    let refused = owner
+        .state
+        .space_v2
+        .release_current_epoch(&space_id, &window, now())
+        .await
+        .unwrap();
+    assert!(
+        refused.is_none(),
+        "the revoked window cannot release the rotated epoch"
+    );
+}
+
+#[tokio::test]
+async fn serving_holder_refuses_a_hash_to_a_node_in_its_held_head_deny_register() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-holder-deny").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let content_hash = entries(&owner, &space_id)["a.txt"].live_refs()[0].hash;
+
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    holder
+        .state
+        .space_v2
+        .set_serving(&space_id, true)
+        .await
+        .unwrap();
+
+    let denied = TestNode::start().await.unwrap();
+    let denied_id = denied.state.endpoint.id().to_string();
+    SpaceV2Service::publish_deny_registers(
+        &owner.state,
+        &space_id,
+        Vec::new(),
+        &[denied.state.endpoint.id()],
+    )
+    .await
+    .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+
+    assert!(
+        !holder
+            .state
+            .space_v2
+            .serves_hash_to(&space_id, &denied_id, &Hash::from(content_hash)),
+        "the holder reads the deny register from the head it accepted"
+    );
+    let other = TestNode::start().await.unwrap();
+    assert!(
+        holder.state.space_v2.serves_hash_to(
+            &space_id,
+            &other.state.our_node_id,
+            &Hash::from(content_hash)
+        ),
+        "any other node is still served"
+    );
+}
+
+#[tokio::test]
+async fn missing_owner_page_refuses_to_sign() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-missing-page").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let head = newest_head(&owner, &space_id);
+
+    // A node restored from its events and keys alone: no blob store carrying
+    // over. Nothing may sign a head over the missing snapshot.
+    let old_dir = owner.data_dir.path().to_owned();
+    let _keep = owner.close_returning_dir().await;
+    let restored = tempfile::tempdir().unwrap();
+    for entry in walkdir::WalkDir::new(&old_dir) {
+        let entry = entry.unwrap();
+        let rel = entry.path().strip_prefix(&old_dir).unwrap();
+        let name = rel.to_string_lossy();
+        if name.starts_with("blobs") || name.starts_with("docs") {
+            continue;
+        }
+        let target = restored.path().join(rel);
+        if entry.file_type().is_dir() {
+            std::fs::create_dir_all(&target).unwrap();
+        } else if entry.file_type().is_file() {
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::copy(entry.path(), &target).unwrap();
+        }
+    }
+    let owner = TestNode::start_in(restored).await.unwrap();
+
+    let result = SpaceV2Service::rotate_epoch(&owner.state, &space_id, "test", now()).await;
+    assert!(
+        result.is_err(),
+        "a missing index refuses to sign a rotation head"
+    );
+    assert_eq!(
+        newest_head(&owner, &space_id).hash(),
+        head.hash(),
+        "the head did not move"
+    );
+    assert!(
+        owner
+            .state
+            .space_v2
+            .key_store()
+            .epoch_key(&space_id, 1)
+            .unwrap()
+            .is_none(),
+        "no epoch key was staged for the refused rotation"
     );
 }

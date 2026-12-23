@@ -140,7 +140,7 @@ pub async fn create_invite(
     // The transport ticket is always read-mode: a write capability is an
     // app-level edge, never a namespace secret handed to the joiner.
     let edge_capability = edge_capability.unwrap_or_default();
-    let v2 = state.space_v2.is_v2(space_id).await;
+    let v2 = state.space_v2.is_v2(space_id);
     if v2 && edge_capability.allows_write() {
         return Err(AppError::bad_request(
             "a v2 owned space refuses write invites",

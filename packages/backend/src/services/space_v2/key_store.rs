@@ -191,6 +191,16 @@ impl KeyStore {
         self.write(&keys)
     }
 
+    /// Adds a new epoch key without moving the current-epoch pointer: the
+    /// newest signed head names the epoch that is current.
+    pub fn stage_epoch_key(&self, space_id: &str, epoch: u64, key: SymKey) -> Result<()> {
+        let mut keys = self
+            .read(space_id)?
+            .ok_or_else(|| anyhow!("space {space_id} has no key material"))?;
+        keys.epoch_keys.insert(epoch, key);
+        self.write(&keys)
+    }
+
     /// The current epoch number and key.
     pub fn current_epoch(&self, space_id: &str) -> Result<Option<(u64, SymKey)>> {
         let Some(keys) = self.read(space_id)? else {
@@ -211,7 +221,7 @@ impl KeyStore {
         let Some(mut keys) = self.read(space_id)? else {
             return Ok(());
         };
-        if keys.epoch_keys.remove(&epoch).is_some() && epoch != keys.epoch {
+        if keys.epoch_keys.remove(&epoch).is_some() {
             self.write(&keys)?;
         }
         Ok(())

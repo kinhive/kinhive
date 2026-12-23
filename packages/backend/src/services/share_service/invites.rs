@@ -111,7 +111,7 @@ pub async fn issue_ticket(
     let space_id = crate::domain::space::SpaceId::from_str(share_id)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
 
-    let ticket_str = if state.space_v2.is_v2(share_id).await {
+    let ticket_str = if state.space_v2.is_v2(share_id) {
         // An owned v2 Space has no `iroh-docs` namespace: its invite carries
         // `K`, the owner's address and the claim token, and no `DocTicket`.
         if mode == "Write" {

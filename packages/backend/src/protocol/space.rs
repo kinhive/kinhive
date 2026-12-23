@@ -160,7 +160,7 @@ impl SpaceDispatch {
         let space_id = window.body().anchor.to_string();
         let context = self.context();
         let renewed = if let Some(v2) = self.inner.v2.as_ref()
-            && v2.is_v2(&space_id).await
+            && v2.is_v2(&space_id)
         {
             match v2.k_secret(&space_id) {
                 Ok(Some(key)) => {

@@ -365,31 +365,7 @@ pub async fn authorize_blob_access(
     index: &BlobShareIndex,
     internal: &InternalBlobAllowList,
 ) -> BlobAccessDecision {
-    if internal.contains(hash) {
-        return BlobAccessDecision::Allow;
-    }
-    let shares = index.shares_for_hash(hash).await;
-    let peer_grants = match ticket_store.projected_peer_grants_for_node(node_id).await {
-        Ok(grants) => grants,
-        Err(e) => {
-            warn!(error = %e, node_id, "failed to query peer grants for blob auth");
-            return BlobAccessDecision::DenyStoreError;
-        }
-    };
-
-    if shares.is_empty() {
-        return BlobAccessDecision::DenyUnknownHash;
-    }
-    let granted = shares.iter().any(|share_id| {
-        peer_grants
-            .iter()
-            .any(|grant| ShareId::from_share_id(&grant.share_id) == *share_id)
-    });
-    if granted {
-        return BlobAccessDecision::Allow;
-    }
-
-    BlobAccessDecision::DenyNoGrant
+    authorize_blob_access_v2(ticket_store, node_id, hash, index, internal, None).await
 }
 
 /// Decide whether `node_id` may fetch `hash`, applying the owned v2 Space rule
@@ -412,6 +388,15 @@ pub async fn authorize_blob_access_v2(
         return BlobAccessDecision::Allow;
     }
     let shares = index.shares_for_hash(hash).await;
+    // Both deny paths pay for the grant lookup, so a refusal does not say
+    // whether this node tracks the hash (AUTH-021).
+    let peer_grants = match ticket_store.projected_peer_grants_for_node(node_id).await {
+        Ok(grants) => grants,
+        Err(e) => {
+            warn!(error = %e, node_id, "failed to query peer grants for blob auth");
+            return BlobAccessDecision::DenyStoreError;
+        }
+    };
     if shares.is_empty() {
         return BlobAccessDecision::DenyUnknownHash;
     }
@@ -421,7 +406,7 @@ pub async fn authorize_blob_access_v2(
         Some(v2) => {
             for share in &shares {
                 let id = share.to_hex_string();
-                if v2.is_v2(&id).await {
+                if v2.is_v2(&id) {
                     v2_spaces.push(id);
                 } else {
                     v1_shares.push(*share);
@@ -431,13 +416,6 @@ pub async fn authorize_blob_access_v2(
         None => v1_shares = shares.clone(),
     }
     if !v1_shares.is_empty() {
-        let peer_grants = match ticket_store.projected_peer_grants_for_node(node_id).await {
-            Ok(grants) => grants,
-            Err(e) => {
-                warn!(error = %e, node_id, "failed to query peer grants for blob auth");
-                return BlobAccessDecision::DenyStoreError;
-            }
-        };
         let granted = v1_shares.iter().any(|share_id| {
             peer_grants
                 .iter()
