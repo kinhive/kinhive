@@ -301,13 +301,40 @@ async fn fetch_only_holder_receives_no_key_material() {
         .await
         .unwrap();
     assert!(
-        outcome.key_pending,
-        "KeyRelease must be refused to a Fetch-only holder"
+        !outcome.key_pending,
+        "a Fetch-only holder never waits for an epoch key"
     );
     let holder_space = holder.state.space_v2.space(&space_id).unwrap();
     assert!(holder_space.runtime.epoch_keys.is_empty());
     assert!(holder_space.runtime.entries.is_empty());
     assert!(holder_space.runtime.materialized.is_empty());
+    assert!(holder_space.runtime.fetch_only);
+    let content_hash = entries(&owner, &space_id)["a.bin"].live_refs()[0].hash;
+    assert!(
+        holder
+            .state
+            .space_v2
+            .space_references_hash(&space_id, &content_hash),
+        "the holder mirrors the ciphertext the storage sections name"
+    );
+    assert!(
+        holder
+            .state
+            .blobs
+            .blobs()
+            .has(Hash::from(content_hash))
+            .await
+            .unwrap(),
+        "the ciphertext blob is in the holder's store"
+    );
+    assert!(
+        holder
+            .state
+            .space_v2
+            .live_content_hashes()
+            .contains(&Hash::from(content_hash)),
+        "the fetch-only store copy is in the live set"
+    );
 
     // The wire Head answer carries a signed head but never the epoch key.
     let head = kinhive_backend::protocol::space::request_head_remote(
@@ -1976,5 +2003,259 @@ async fn shares_list_includes_v2_spaces() {
     assert!(
         ids.contains(&space_id.as_str()),
         "a joined v2 Space is listed: {json}"
+    );
+}
+
+#[tokio::test]
+async fn v2_holder_does_not_overwrite_a_local_only_file() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-local-only").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"from-owner")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("a.txt"), b"local-only").unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert!(
+        outcome
+            .failures
+            .iter()
+            .any(|failure| failure.contains("a.txt")),
+        "the collision is reported: {:?}",
+        outcome.failures
+    );
+    assert_eq!(
+        std::fs::read(root.path().join("a.txt")).unwrap(),
+        b"local-only"
+    );
+    let conflicts = holder
+        .state
+        .mirror_state
+        .list_active_conflicts(&space_id)
+        .await
+        .unwrap();
+    assert!(
+        conflicts
+            .iter()
+            .any(|conflict| conflict.relative_path == "a.txt"),
+        "the collision is recorded as a conflict: {conflicts:?}"
+    );
+}
+
+#[tokio::test]
+async fn v2_holder_refuses_to_write_through_a_symlinked_directory() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-symlink-dir").await.unwrap();
+    sequence(&owner, &space_id, &[file("evil/payload.txt", b"escaped")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), root.path().join("evil")).unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert!(
+        !outcome.failures.is_empty(),
+        "the symlinked directory fails"
+    );
+    assert!(
+        !outside.path().join("payload.txt").exists(),
+        "nothing is written through the symlink"
+    );
+}
+
+#[tokio::test]
+async fn v2_tombstone_does_not_delete_a_local_only_file() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-local-only-tombstone").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"from-owner")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("a.txt"), b"local-only").unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    sequence(&owner, &space_id, &[]).await.unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read(root.path().join("a.txt")).unwrap(),
+        b"local-only",
+        "a path the mirror never materialised is not deleted"
+    );
+}
+
+#[tokio::test]
+async fn v2_holder_replaces_a_file_with_a_directory() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-file-to-dir").await.unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    sequence(&owner, &space_id, &[file("a", b"file")])
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(root.path().join("a")).unwrap(), b"file");
+
+    sequence(&owner, &space_id, &[file("a/b.txt", b"nested")])
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read(root.path().join("a/b.txt")).unwrap(),
+        b"nested"
+    );
+
+    sequence(&owner, &space_id, &[file("a", b"back-to-file")])
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read(root.path().join("a")).unwrap(),
+        b"back-to-file"
+    );
+}
+
+#[tokio::test]
+async fn one_failing_path_does_not_block_others_and_is_retried() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-retry").await.unwrap();
+    sequence(
+        &owner,
+        &space_id,
+        &[file("x.txt", b"x"), file("bad.txt", b"owner")],
+    )
+    .await
+    .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("bad.txt"), b"local-only").unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read(root.path().join("x.txt")).unwrap(),
+        b"x",
+        "one failing path does not block the others"
+    );
+    assert!(
+        outcome
+            .failures
+            .iter()
+            .any(|failure| failure.contains("bad.txt")),
+        "the colliding path is reported: {:?}",
+        outcome.failures
+    );
+    assert!(
+        holder
+            .state
+            .space_v2
+            .space(&space_id)
+            .unwrap()
+            .runtime
+            .materialized_seq
+            .is_none(),
+        "the head is not fully materialised yet"
+    );
+
+    // Clearing the collision lets the duplicate head retry materialisation.
+    std::fs::remove_file(root.path().join("bad.txt")).unwrap();
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert!(outcome.failures.is_empty(), "{:?}", outcome.failures);
+    assert_eq!(
+        std::fs::read(root.path().join("bad.txt")).unwrap(),
+        b"owner"
+    );
+    assert_eq!(
+        holder
+            .state
+            .space_v2
+            .space(&space_id)
+            .unwrap()
+            .runtime
+            .materialized_seq,
+        Some((
+            held_head(&holder, &space_id).body().term,
+            held_head(&holder, &space_id).body().seq
+        ))
+    );
+}
+
+#[tokio::test]
+async fn unchanged_entries_are_not_refetched_on_the_next_head() {
+    use std::os::unix::fs::MetadataExt;
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-unchanged").await.unwrap();
+    sequence(
+        &owner,
+        &space_id,
+        &[file("a.txt", b"alpha"), file("b.txt", b"beta")],
+    )
+    .await
+    .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    let a_before = std::fs::metadata(root.path().join("a.txt")).unwrap();
+    let b_inode = std::fs::metadata(root.path().join("b.txt")).unwrap().ino();
+
+    sequence(
+        &owner,
+        &space_id,
+        &[file("a.txt", b"alpha"), file("b.txt", b"beta-v2")],
+    )
+    .await
+    .unwrap();
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(outcome.materialized, vec!["b.txt".to_owned()]);
+    let a_after = std::fs::metadata(root.path().join("a.txt")).unwrap();
+    assert_eq!(a_before.ino(), a_after.ino(), "a.txt was not rewritten");
+    assert_eq!(std::fs::read(root.path().join("a.txt")).unwrap(), b"alpha");
+    assert_ne!(
+        b_inode,
+        std::fs::metadata(root.path().join("b.txt")).unwrap().ino(),
+        "b.txt was rewritten"
+    );
+    assert_eq!(
+        std::fs::read(root.path().join("b.txt")).unwrap(),
+        b"beta-v2"
     );
 }

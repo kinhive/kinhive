@@ -131,6 +131,11 @@ pub struct SpaceRuntime {
     /// Paths written to the destination and verified, with their plaintext
     /// hash.
     pub materialized: BTreeMap<String, [u8; 32]>,
+    /// The `(term, seq)` of the head whose snapshot is fully materialised.
+    pub materialized_seq: Option<(u64, u64)>,
+    /// The held window carries Fetch only (no Read): this holder mirrors the
+    /// ciphertext and materialises nothing.
+    pub fetch_only: bool,
     /// Decrypted page plaintexts the holder cached by page hash.
     pub page_plaintexts: BTreeMap<[u8; 32], Vec<ManifestEntry>>,
     /// The holder side of a joined Space.

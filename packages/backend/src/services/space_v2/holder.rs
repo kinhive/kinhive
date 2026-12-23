@@ -2,18 +2,20 @@
 //! materialisation and the release after a verified write.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
+
+use crate::mirror_state::{ConflictKind, PathKind};
+use crate::sync::safe_root::{ChunkSource, LocalRelPath, SafeRoot, WriteMode};
 
 use anyhow::{Context, Result, anyhow, bail};
 use iroh::EndpointId;
 use iroh_blobs::Hash;
 use iroh_blobs::api::proto::BlobStatus;
 use kinhive_protocol::{
-    CHUNK_SIZE, ContentReader, EntryKind, HeadAcceptance, ManifestEntry, OwnedWindow, SignedHead,
-    VerifiedHead, decode_page, decode_snapshot_index, decrypt_page, page_hash, plaintext_hash,
-    verify_head,
+    CHUNK_SIZE, ContentReader, EntryKind, HeadAcceptance, ManifestEntry, OwnedWindow, Right,
+    SignedHead, SymKey, VerifiedHead, decode_page, decode_snapshot_index, decrypt_page, page_hash,
+    plaintext_hash, verify_head,
 };
 use tokio::io::AsyncReadExt;
 
@@ -34,6 +36,20 @@ pub struct SyncOutcome {
     pub key_pending: bool,
     pub halted: bool,
     pub materialized: Vec<String>,
+    /// Per-path failures of this pass; the head only counts as materialised
+    /// when this is empty.
+    pub failures: Vec<String>,
+}
+
+/// The control-plane deadline for one request: the connect allowance plus the
+/// read deadline.
+fn control_deadline(state: &AppState) -> std::time::Duration {
+    state
+        .config
+        .provider_connect_timeout
+        .saturating_add(std::time::Duration::from_secs(
+            state.config.space_read_deadline_secs,
+        ))
 }
 
 /// One materialisation outcome.
@@ -195,13 +211,17 @@ impl SpaceV2Service {
         let mut samples = Vec::new();
         let mut verified_heads: Vec<(String, SignedHead, VerifiedHead)> = Vec::new();
         for source in &sources {
-            match crate::protocol::space::request_head_remote(
-                &state.endpoint,
-                source.clone(),
-                &window,
+            let head_result = tokio::time::timeout(
+                control_deadline(state),
+                crate::protocol::space::request_head_remote(
+                    &state.endpoint,
+                    source.clone(),
+                    &window,
+                ),
             )
             .await
-            {
+            .unwrap_or_else(|_| Err(anyhow!("Head request timed out")));
+            match head_result {
                 Ok(Some(head)) => match verify_head(&head) {
                     Ok(verified) if verified.space().to_string() == space_id => {
                         samples.push(HeadSample {
@@ -273,7 +293,14 @@ impl SpaceV2Service {
                 let Some(held) = space.runtime.held_verified.clone() else {
                     return Ok(outcome);
                 };
-                if space.runtime.epoch_keys.contains_key(&held.key_epoch()) {
+                if space.runtime.epoch_keys.contains_key(&held.key_epoch())
+                    && space.runtime.materialized_seq == Some((held.term(), held.seq()))
+                {
+                    return Ok(outcome);
+                }
+                if space.runtime.fetch_only
+                    && space.runtime.materialized_seq == Some((held.term(), held.seq()))
+                {
                     return Ok(outcome);
                 }
                 let Some(head) = space.runtime.held_head.clone() else {
@@ -292,18 +319,20 @@ impl SpaceV2Service {
             .space(space_id)
             .map(|space| space.runtime.epoch_keys.keys().next_back().copied())
             .unwrap_or(None);
-        if held_epoch.is_none_or(|epoch| verified.key_epoch() > epoch) {
+        if window.body().rights.contains(Right::Read)
+            && held_epoch.is_none_or(|epoch| verified.key_epoch() > epoch)
+        {
             let owner = join
                 .owner_addr
                 .clone()
                 .ok_or_else(|| anyhow!("space {space_id} has no owner address"))?;
-            match crate::protocol::space::request_key_release_remote(
-                &state.endpoint,
-                owner,
-                &window,
+            let key_result = tokio::time::timeout(
+                control_deadline(state),
+                crate::protocol::space::request_key_release_remote(&state.endpoint, owner, &window),
             )
             .await
-            {
+            .unwrap_or_else(|_| Err(anyhow!("KeyRelease timed out")));
+            match key_result {
                 Ok(response) if response.epoch == verified.key_epoch() => {
                     service.with_space(space_id, |slot| {
                         slot.runtime.epoch_keys.insert(response.epoch, response.key);
@@ -315,14 +344,6 @@ impl SpaceV2Service {
                 }
             }
         }
-        let Some(epoch_key) = service
-            .space(space_id)
-            .and_then(|space| space.runtime.epoch_keys.get(&verified.key_epoch()).copied())
-        else {
-            outcome.key_pending = true;
-            return Ok(outcome);
-        };
-
         // Fetch the snapshot index (the head's root addresses it) and the
         // changed pages.
         let root = *verified.root();
@@ -345,6 +366,78 @@ impl SpaceV2Service {
         if index.key_epoch != verified.key_epoch() {
             bail!("snapshot index epoch differs from the head");
         }
+
+        if !window.body().rights.contains(Right::Read) {
+            // A Fetch-only holder mirrors the ciphertext the storage sections
+            // name: nothing is decrypted and nothing is materialised.
+            let owner = join
+                .owner_id()
+                .ok_or_else(|| anyhow!("space {space_id} has no owner address"))?;
+            let mut content_refs: BTreeSet<[u8; 32]> = BTreeSet::new();
+            let mut new_pages: BTreeMap<[u8; 32], (u16, u16)> = BTreeMap::new();
+            let mut held_hashes: Vec<Hash> = vec![Hash::from(root)];
+            for page_ref in index.pages.as_slice() {
+                let page_bytes = match super::read_blob(state, &page_ref.hash).await? {
+                    Some(bytes) => bytes,
+                    None => {
+                        fetch_blob(state, owner, &page_ref.hash).await?;
+                        super::read_blob(state, &page_ref.hash)
+                            .await?
+                            .ok_or_else(|| anyhow!("page {:02x?} unavailable", page_ref.hash))?
+                    }
+                };
+                if page_hash(&page_bytes) != page_ref.hash {
+                    bail!("page hash mismatch");
+                }
+                let page = decode_page(&page_bytes)?;
+                for hash in page.storage.hashes() {
+                    content_refs.insert(*hash);
+                    let blob = Hash::from(*hash);
+                    if !matches!(
+                        state
+                            .blobs
+                            .blobs()
+                            .status(blob)
+                            .await
+                            .context("probe content blob")?,
+                        BlobStatus::Complete { .. }
+                    ) {
+                        fetch_blob(state, owner, hash).await?;
+                    }
+                    held_hashes.push(blob);
+                }
+                held_hashes.push(Hash::from(page_ref.hash));
+                new_pages.insert(page_ref.hash, (page_ref.bucket, page_ref.part));
+            }
+            state
+                .blob_share_index
+                .register_batch(&held_hashes, space_id)
+                .await;
+            let head_seq = verified.body().seq;
+            service.with_space(space_id, |slot| {
+                slot.runtime.fetch_only = true;
+                slot.runtime.entries.clear();
+                slot.runtime.pages = new_pages;
+                slot.runtime.page_sets.clear();
+                slot.runtime.page_sets.insert(
+                    head_seq,
+                    PageSet {
+                        pages: index.pages.as_slice().to_vec(),
+                        content_refs: content_refs.into_iter().collect(),
+                        key_epoch: verified.key_epoch(),
+                    },
+                );
+                slot.runtime.materialized_seq = Some((verified.term(), verified.seq()));
+            });
+            return Ok(outcome);
+        }
+        let Some(epoch_key) = service
+            .space(space_id)
+            .and_then(|space| space.runtime.epoch_keys.get(&verified.key_epoch()).copied())
+        else {
+            outcome.key_pending = true;
+            return Ok(outcome);
+        };
 
         let mut entries: BTreeMap<String, ManifestEntry> = BTreeMap::new();
         let mut new_pages: BTreeMap<[u8; 32], (u16, u16)> = BTreeMap::new();
@@ -390,18 +483,6 @@ impl SpaceV2Service {
             page_plaintexts.insert(page_ref.hash, page_entries);
         }
 
-        let previous_entries = service
-            .space(space_id)
-            .map(|space| space.runtime.entries)
-            .unwrap_or_default();
-        // A path that left the manifest (its bucket page no longer lists it)
-        // is removed from the destination.
-        for path in previous_entries.keys() {
-            if !entries.contains_key(path) {
-                remove_destination(state, space_id, path).await;
-            }
-        }
-
         let head_seq = verified.body().seq;
         // The share index learns the Space's v2 hashes from the pages the node
         // holds: page hashes, the index root and every storage-section ref.
@@ -433,30 +514,90 @@ impl SpaceV2Service {
             );
             slot.runtime.held_head = Some(head.clone());
             slot.runtime.held_verified = Some(verified.clone());
+            slot.runtime.fetch_only = false;
         });
 
-        // Materialise every present entry (and remove tombstoned paths).
-        let paths: Vec<String> = entries
+        // Reconcile the decrypted manifest with what this node materialised:
+        // deletes first (deepest first, pruning emptied directories), then
+        // only the writes whose manifest row or file differs.
+        let root_path = mirror_root(state, space_id).await?;
+        std::fs::create_dir_all(&root_path)?;
+        let safe_root = SafeRoot::new(&root_path)?;
+        let tracked = state
+            .mirror_state
+            .list_mirrored_entries_sorted(space_id)
+            .await?;
+        let desired: BTreeMap<String, (String, String)> = entries
             .iter()
             .filter(|(_, entry)| matches!(entry.kind, EntryKind::File { .. }))
-            .map(|(path, _)| path.clone())
+            .map(|(path, entry)| {
+                let hash = entry
+                    .live_refs()
+                    .first()
+                    .map(|reference| hex::encode(reference.hash))
+                    .unwrap_or_default();
+                (path.clone(), (hash, entry.version_seq.to_string()))
+            })
             .collect();
-        for path in &paths {
-            if let Some(done) = SpaceV2Service::materialize_entry(state, space_id, path).await? {
-                outcome.materialized.push(done.path);
+        let mut failures: Vec<String> = Vec::new();
+        let mut removals: Vec<String> = tracked
+            .iter()
+            .filter(|row| row.path_kind == PathKind::Mirrored)
+            .map(|row| row.relative_path.clone())
+            .filter(|path| !desired.contains_key(path))
+            .collect();
+        removals.sort_by(|a, b| {
+            let depth = |path: &str| path.matches('/').count();
+            depth(b).cmp(&depth(a)).then_with(|| b.cmp(a))
+        });
+        for path in removals {
+            let Some(rel) = local_rel_path(&path) else {
+                failures.push(format!("{path}: path is not a valid relative path"));
+                continue;
+            };
+            if let Err(err) = safe_root.remove_file(&rel) {
+                tracing::debug!(%err, path = %path, "v2 removal skipped");
+            }
+            prune_empty_parents(&safe_root, &rel);
+            if let Err(err) = state.mirror_state.delete_entry(space_id, &path).await {
+                failures.push(format!("{path}: {err}"));
             }
         }
-        for (path, entry) in &entries {
-            if entry.is_tombstone() {
-                remove_destination(state, space_id, path).await;
+        for (path, (hash, revision)) in &desired {
+            let up_to_date = tracked.iter().any(|row| {
+                row.path_kind == PathKind::Mirrored
+                    && row.relative_path == *path
+                    && row.content_hash.as_deref() == Some(hash.as_str())
+                    && row.last_seen_revision.as_deref() == Some(revision.as_str())
+            }) && root_path.join(path).exists();
+            if up_to_date {
+                continue;
+            }
+            match SpaceV2Service::materialize_entry(state, space_id, path).await {
+                Ok(Some(done)) => outcome.materialized.push(done.path),
+                Ok(None) => {}
+                Err(err) => failures.push(format!("{path}: {err}")),
             }
         }
+        if !failures.is_empty() {
+            outcome.failures = failures;
+            return Ok(outcome);
+        }
+        service.with_space(space_id, |slot| {
+            slot.runtime.materialized_seq = Some((verified.term(), verified.seq()));
+        });
         Ok(outcome)
     }
 
     /// Materialises one manifest path to the holder's mirror root, verifying
     /// the plaintext, and — with serving off — stages the store copy for
     /// release once the destination write is verified.
+    ///
+    /// The write goes through [`SafeRoot`]: directories are opened without
+    /// following symlinks and the content is streamed decrypted, so memory
+    /// stays bounded by one content chunk. A path the mirror does not own yet
+    /// is a local-only file: it is never overwritten and the collision is
+    /// recorded as a conflict (SPACE-001).
     pub async fn materialize_entry(
         state: &Arc<AppState>,
         space_id: &str,
@@ -478,12 +619,31 @@ impl SpaceV2Service {
         else {
             return Ok(None);
         };
-        let mut hashes = Vec::new();
         let root = mirror_root(state, space_id).await?;
-        let mut destination = DestinationFile::create(&root, path)?;
-        let mut plaintext_hasher = blake3::Hasher::new();
-        let mut written = 0u64;
-        let mut buffer = vec![0u8; CHUNK_SIZE];
+        std::fs::create_dir_all(&root)?;
+        let Some(rel) = local_rel_path(path) else {
+            bail!("{path} is not a canonical relative path");
+        };
+        let tracked = state.mirror_state.get_entry(space_id, path).await?;
+        if tracked.is_none() && root.join(path).symlink_metadata().is_ok() {
+            state
+                .mirror_state
+                .record_conflict(
+                    space_id,
+                    path,
+                    ConflictKind::IncomingSharedPathBlocked,
+                    "incoming manifest path collides with a local-only file",
+                )
+                .await?;
+            bail!("{path} collides with a local-only file");
+        }
+        let owner = space
+            .runtime
+            .join
+            .as_ref()
+            .and_then(|join| join.owner_id())
+            .ok_or_else(|| anyhow!("space {space_id} has no owner address"))?;
+        let mut hashes = Vec::new();
         for reference in ciphertexts.as_slice() {
             hashes.push(reference.hash);
             let blob = Hash::from(reference.hash);
@@ -494,12 +654,6 @@ impl SpaceV2Service {
                 .await
                 .context("probe content blob")?;
             if !matches!(status, BlobStatus::Complete { size } if size == reference.size) {
-                let owner = space
-                    .runtime
-                    .join
-                    .as_ref()
-                    .and_then(|join| join.owner_id())
-                    .ok_or_else(|| anyhow!("space {space_id} has no owner address"))?;
                 fetch_blob(state, owner, &reference.hash).await?;
                 let status = state
                     .blobs
@@ -514,35 +668,42 @@ impl SpaceV2Service {
                     );
                 }
             }
-            let mut reader = state.blobs.blobs().reader(blob);
-            let mut content = ContentReader::new(key);
-            let mut ciphertext_hasher = blake3::Hasher::new();
-            let mut clear = Vec::new();
-            loop {
-                let read = reader
-                    .read(&mut buffer)
-                    .await
-                    .context("read content blob")?;
-                if read == 0 {
-                    break;
-                }
-                ciphertext_hasher.update(&buffer[..read]);
-                clear.clear();
-                content.push(&buffer[..read], &mut clear)?;
-                plaintext_hasher.update(&clear);
-                written += clear.len() as u64;
-                destination.write(&clear)?;
-            }
-            content.finish()?;
-            if *ciphertext_hasher.finalize().as_bytes() != reference.hash {
-                bail!("ciphertext hash mismatch");
-            }
         }
-        if written != *size {
-            bail!("decrypted size differs from the manifest entry");
-        }
-        destination.commit()?;
-        let plaintext_digest = *plaintext_hasher.finalize().as_bytes();
+        let parts: Vec<(Hash, u64)> = ciphertexts
+            .as_slice()
+            .iter()
+            .map(|reference| (Hash::from(reference.hash), reference.size))
+            .collect();
+        let mut source = DecryptedContentSource::new(state.blobs.clone(), parts, *key, *size)?;
+        let write_root = root.clone();
+        let write_rel = rel.clone();
+        let write_path = path.to_owned();
+        let plaintext_digest = tokio::task::spawn_blocking(move || -> Result<[u8; 32]> {
+            let safe_root = SafeRoot::new(&write_root)?;
+            safe_root
+                .write_atomic_from_chunks(&write_rel, &mut source, WriteMode::Replace)
+                .map_err(|err| anyhow!("write {write_path}: {err}"))?;
+            source
+                .plaintext_digest()
+                .ok_or_else(|| anyhow!("{write_path}: plaintext hash was not computed"))
+        })
+        .await
+        .context("materialise task panicked")??;
+        let content_hash = ciphertexts
+            .as_slice()
+            .first()
+            .map(|reference| hex::encode(reference.hash))
+            .unwrap_or_default();
+        state
+            .mirror_state
+            .upsert_entry(
+                space_id,
+                path,
+                PathKind::Mirrored,
+                Some(&content_hash),
+                Some(&entry.version_seq.to_string()),
+            )
+            .await?;
         service.with_space(space_id, |slot| {
             slot.runtime
                 .materialized
@@ -657,90 +818,163 @@ async fn mirror_root(state: &Arc<AppState>, space_id: &str) -> Result<PathBuf> {
     Ok(PathBuf::from(root))
 }
 
-/// Destination write through a fresh temp file beside the target: bytes go out
-/// as they decrypt, the temp is fsynced and renamed over the target on commit,
-/// and dropped (removed) on any earlier exit. The temp name uses the watcher's
-/// local-only prefix, so a half-written file is never picked up.
-struct DestinationFile {
-    tmp: PathBuf,
-    target: PathBuf,
-    file: Option<std::fs::File>,
+/// Parses a manifest path into a contained relative path: forward-slash
+/// segments only; empty segments and non-normal components are refused.
+fn local_rel_path(path: &str) -> Option<LocalRelPath> {
+    let segments: Vec<Vec<u8>> = path
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .map(|part| part.as_bytes().to_vec())
+        .collect();
+    if segments.is_empty() {
+        return None;
+    }
+    LocalRelPath::parse(segments).ok()
 }
 
-impl DestinationFile {
-    fn create(root: &Path, relative: &str) -> Result<Self> {
-        let target = safe_join(root, relative)?;
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
+/// Removes the emptied parent directories of a removed file, deepest first,
+/// stopping at the mirror root or at the first directory that is not empty.
+fn prune_empty_parents(safe_root: &SafeRoot, rel: &LocalRelPath) {
+    let mut current = rel.parent();
+    while let Some(parent) = current {
+        if parent.as_bytes().is_empty() {
+            break;
         }
-        let name = String::from_utf8(crate::sync::safe_root::next_temp_name())
-            .context("temp file name is not utf-8")?;
-        let tmp = target.with_file_name(name);
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.custom_flags(libc::O_NOFOLLOW);
+        if safe_root.remove_dir(&parent).is_err() {
+            break;
         }
-        let file = options.open(&tmp)?;
+        current = parent.parent();
+    }
+}
+
+/// Decrypted content of one file, read on demand from the blob store.
+///
+/// A producer task reads the ciphertext blobs chunk by chunk, decrypts through
+/// [`ContentReader`] and hands the plaintext over a bounded channel, so the
+/// writer's pace drives the read and one content chunk stays resident.
+#[derive(Debug)]
+struct DecryptedContentSource {
+    store: iroh_blobs::api::Store,
+    parts: Vec<(Hash, u64)>,
+    key: SymKey,
+    expected_len: u64,
+    handle: tokio::runtime::Handle,
+    open: Option<tokio::sync::mpsc::Receiver<std::io::Result<bytes::Bytes>>>,
+    hasher: blake3::Hasher,
+    plaintext_digest: Option<[u8; 32]>,
+}
+
+impl DecryptedContentSource {
+    fn new(
+        store: iroh_blobs::api::Store,
+        parts: Vec<(Hash, u64)>,
+        key: SymKey,
+        expected_len: u64,
+    ) -> Result<Self> {
+        let handle = tokio::runtime::Handle::try_current()
+            .map_err(|_| anyhow!("a content source requires a tokio runtime"))?;
         Ok(Self {
-            tmp,
-            target,
-            file: Some(file),
+            store,
+            parts,
+            key,
+            expected_len,
+            handle,
+            open: None,
+            hasher: blake3::Hasher::new(),
+            plaintext_digest: None,
         })
     }
 
-    fn write(&mut self, bytes: &[u8]) -> Result<()> {
-        self.file
-            .as_mut()
-            .context("destination file is closed")?
-            .write_all(bytes)?;
-        Ok(())
+    fn plaintext_digest(&self) -> Option<[u8; 32]> {
+        self.plaintext_digest
     }
 
-    fn commit(mut self) -> Result<()> {
-        let file = self.file.take().context("destination file is closed")?;
-        file.sync_all()?;
-        drop(file);
-        if let Ok(metadata) = std::fs::symlink_metadata(&self.target)
-            && metadata.file_type().is_symlink()
-        {
-            bail!("destination path is a symlink");
+    fn open(&mut self) {
+        self.hasher = blake3::Hasher::new();
+        self.plaintext_digest = None;
+        self.open = Some(spawn_decrypted_reader(
+            self.handle.clone(),
+            self.store.clone(),
+            self.parts.clone(),
+            self.key,
+        ));
+    }
+}
+
+impl ChunkSource for DecryptedContentSource {
+    fn expected_len(&self) -> u64 {
+        self.expected_len
+    }
+
+    fn next_chunk(&mut self) -> Option<std::io::Result<bytes::Bytes>> {
+        if self.open.is_none() {
+            self.open();
         }
-        std::fs::rename(&self.tmp, &self.target)?;
-        Ok(())
-    }
-}
-
-impl Drop for DestinationFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.tmp);
-    }
-}
-
-async fn remove_destination(state: &Arc<AppState>, space_id: &str, relative: &str) {
-    let Ok(root) = mirror_root(state, space_id).await else {
-        return;
-    };
-    if let Ok(target) = safe_join(&root, relative) {
-        let _ = std::fs::remove_file(target);
-    }
-}
-
-/// Joins a relative path under `root`, refusing absolute paths and `..`.
-fn safe_join(root: &Path, relative: &str) -> Result<PathBuf> {
-    if relative.is_empty() {
-        bail!("empty relative path");
-    }
-    let mut target = root.to_path_buf();
-    for component in Path::new(relative).components() {
-        match component {
-            Component::Normal(part) => target.push(part),
-            _ => bail!("path is not a canonical relative path"),
+        match self.open.as_mut()?.blocking_recv() {
+            Some(Ok(bytes)) => {
+                self.hasher.update(&bytes);
+                Some(Ok(bytes))
+            }
+            Some(Err(err)) => Some(Err(err)),
+            None => {
+                self.plaintext_digest = Some(*self.hasher.finalize().as_bytes());
+                None
+            }
         }
     }
-    Ok(target)
+
+    fn rewind(&mut self) -> std::io::Result<()> {
+        self.open();
+        Ok(())
+    }
+}
+
+/// Reads the ciphertext blobs on the runtime, decrypts them through
+/// [`ContentReader`] and feeds the plaintext chunks into the source's channel.
+fn spawn_decrypted_reader(
+    handle: tokio::runtime::Handle,
+    store: iroh_blobs::api::Store,
+    parts: Vec<(Hash, u64)>,
+    key: SymKey,
+) -> tokio::sync::mpsc::Receiver<std::io::Result<bytes::Bytes>> {
+    let (tx, rx) = tokio::sync::mpsc::channel(2);
+    handle.spawn(async move {
+        let mut content = ContentReader::new(&key);
+        let mut buffer = vec![0u8; CHUNK_SIZE];
+        let mut clear = Vec::new();
+        for (hash, _size) in parts {
+            let mut reader = store.blobs().reader(hash);
+            loop {
+                let read = match reader.read(&mut buffer).await {
+                    Ok(read) => read,
+                    Err(err) => {
+                        let _ = tx.send(Err(std::io::Error::other(err.to_string()))).await;
+                        return;
+                    }
+                };
+                if read == 0 {
+                    break;
+                }
+                clear.clear();
+                if let Err(err) = content.push(&buffer[..read], &mut clear) {
+                    let _ = tx.send(Err(std::io::Error::other(err.to_string()))).await;
+                    return;
+                }
+                if !clear.is_empty()
+                    && tx
+                        .send(Ok(bytes::Bytes::copy_from_slice(&clear)))
+                        .await
+                        .is_err()
+                {
+                    return;
+                }
+            }
+        }
+        if let Err(err) = content.finish() {
+            let _ = tx.send(Err(std::io::Error::other(err.to_string()))).await;
+        }
+    });
+    rx
 }
 
 /// Starts the holder sync loop: every mirror-loop tick each joined owned v2
@@ -748,8 +982,12 @@ fn safe_join(root: &Path, relative: &str) -> Result<PathBuf> {
 pub fn start_holder_sync_loop(state: Arc<AppState>) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let tick = state.config.sync_loop_interval;
+        let in_flight: Arc<std::sync::Mutex<std::collections::HashSet<String>>> =
+            Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
+        let mut tasks = tokio::task::JoinSet::new();
         loop {
             tokio::time::sleep(tick).await;
+            while tasks.try_join_next().is_some() {}
             let joined: Vec<String> = state
                 .space_v2
                 .spaces_snapshot()
@@ -760,9 +998,26 @@ pub fn start_holder_sync_loop(state: Arc<AppState>) -> tokio::task::JoinHandle<(
                 .map(|(id, _)| id)
                 .collect();
             for space_id in joined {
-                if let Err(error) = SpaceV2Service::sync_space(&state, &space_id).await {
-                    tracing::debug!(%error, space_id, "v2 holder sync failed");
+                let started = {
+                    let mut running = in_flight
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    running.insert(space_id.clone())
+                };
+                if !started {
+                    continue;
                 }
+                let state = state.clone();
+                let in_flight = in_flight.clone();
+                tasks.spawn(async move {
+                    if let Err(error) = SpaceV2Service::sync_space(&state, &space_id).await {
+                        tracing::debug!(%error, space_id, "v2 holder sync failed");
+                    }
+                    let mut running = in_flight
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    running.remove(&space_id);
+                });
             }
         }
     })

@@ -752,6 +752,20 @@ impl SpaceV2Service {
                         hashes.insert(Hash::from(*hash));
                     }
                 }
+            } else if space.runtime.fetch_only {
+                // A Fetch-only holder protects the ciphertext it mirrors: its
+                // page sets, page hashes and the snapshot index root.
+                for set in space.runtime.page_sets.values() {
+                    for hash in &set.content_refs {
+                        hashes.insert(Hash::from(*hash));
+                    }
+                    for page in &set.pages {
+                        hashes.insert(Hash::from(page.hash));
+                    }
+                }
+                if let Some(head) = &space.runtime.held_head {
+                    hashes.insert(Hash::from(head.body().root));
+                }
             } else if space.state.serving {
                 for entry in space.runtime.entries.values() {
                     for reference in entry.live_refs() {
