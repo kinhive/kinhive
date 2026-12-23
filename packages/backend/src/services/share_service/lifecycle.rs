@@ -1,6 +1,6 @@
 //! Space creation and removal, including storage release and materialized-file cleanup.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -291,6 +291,30 @@ async fn create_v2_share(
             .await
             .map_err(|e| AppError::internal(format!("failed to create v2 space: {e}")))?;
     let space_id = crate::domain::space::SpaceId::from_bytes(created.space_id.to_bytes());
+
+    // Creation signs an empty genesis snapshot; a root with files is
+    // published by sequencing it right away (one head for the initial state).
+    if let Some(root) = root_path.as_deref() {
+        let root = Path::new(root);
+        if root.is_dir() {
+            let mut files = Vec::new();
+            collect_snapshot_files(root, root, &mut files)
+                .map_err(|e| AppError::internal(format!("failed to read the space root: {e}")))?;
+            if !files.is_empty() {
+                crate::services::space_v2::SpaceV2Service::sequence_snapshot(
+                    &state,
+                    &space_id.to_string(),
+                    &files,
+                    crate::services::window_service::now_secs(),
+                )
+                .await
+                .map_err(|e| {
+                    AppError::internal(format!("failed to publish the initial snapshot: {e}"))
+                })?;
+            }
+        }
+    }
+
     state
         .record_activity(
             ActivityEventKind::ShareCreated,
@@ -384,16 +408,63 @@ async fn remove_v2_share(
         whitelist_lost_peers: whitelist_revoked_peers,
     };
     crate::services::revocation_service::revoke_grants(state, &removal, events).await?;
-    state.watchers.stop_watcher(&share_id).await;
-    state.blob_share_index.deregister_share(share_id_str).await;
-    state.content_providers.remove_space(share_id_str).await;
+    let was_owner = state.space_v2.is_owner(share_id_str);
+    // Capture every hash the Space references and stage it for reclaim, then
+    // drop the service entry so the live set no longer protects it (SPACE-009).
+    let mut reclaim: Vec<[u8; 32]> = Vec::new();
+    if let Some(space) = state.space_v2.space(share_id_str) {
+        for set in space.runtime.page_sets.values() {
+            reclaim.extend(set.content_refs.iter().copied());
+            for page in &set.pages {
+                reclaim.push(page.hash);
+            }
+        }
+        for head in space
+            .state
+            .heads
+            .iter()
+            .chain(space.runtime.held_head.iter())
+        {
+            reclaim.push(head.body().root);
+        }
+        for (_epoch, blob_hex) in &space.state.envelope_sets {
+            if let Ok(bytes) = hex::decode(blob_hex)
+                && bytes.len() == 32
+            {
+                let mut hash = [0u8; 32];
+                hash.copy_from_slice(&bytes);
+                reclaim.push(hash);
+            }
+        }
+        for entry in space.runtime.entries.values() {
+            for reference in entry.live_refs() {
+                reclaim.push(reference.hash);
+            }
+        }
+    }
+    reclaim.sort();
+    reclaim.dedup();
+    if !reclaim.is_empty() {
+        state
+            .space_v2
+            .stage_release(state, share_id_str, &reclaim)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to stage v2 reclaim: {e}")))?;
+    }
     if purge {
+        if !was_owner {
+            remove_materialized_mirror(state, share_id_str).await?;
+        }
         state
             .space_v2
             .purge(share_id_str)
             .await
             .map_err(|e| AppError::internal(format!("failed to purge v2 space: {e}")))?;
     }
+    state.space_v2.forget(share_id_str);
+    state.watchers.stop_watcher(&share_id).await;
+    state.blob_share_index.deregister_share(share_id_str).await;
+    state.content_providers.remove_space(share_id_str).await;
     state
         .mirror_state
         .purge_share(share_id_str)
@@ -598,4 +669,45 @@ fn containment_io(err: ContainmentError) -> std::io::Error {
         ContainmentError::Io(err) => err,
         err => std::io::Error::other(err),
     }
+}
+
+/// Collects the regular files under `dir` as snapshot inputs, named by their
+/// path relative to `root` with forward slashes. Symlinks are skipped.
+fn collect_snapshot_files(
+    root: &Path,
+    dir: &Path,
+    files: &mut Vec<crate::services::space_v2::SnapshotFile>,
+) -> std::io::Result<()> {
+    let mut entries: Vec<_> = std::fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let path = entry.path();
+        let metadata = entry.metadata()?;
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        if metadata.is_dir() {
+            collect_snapshot_files(root, &path, files)?;
+            continue;
+        }
+        if !metadata.is_file() {
+            continue;
+        }
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|_| std::io::Error::other("path outside the space root"))?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let mtime_secs = metadata
+            .modified()
+            .ok()
+            .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_secs());
+        files.push(crate::services::space_v2::SnapshotFile {
+            path: relative,
+            source: path,
+            mtime_secs,
+        });
+    }
+    Ok(())
 }

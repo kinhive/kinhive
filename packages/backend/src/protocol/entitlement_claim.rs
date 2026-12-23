@@ -39,6 +39,7 @@ use iroh::{
 use serde::{Deserialize, Serialize};
 
 use super::claim_locks::ClaimLocks;
+use crate::services::space_v2::SpaceV2Service;
 use crate::{
     auth::AuthHook,
     domain::grant_reducer::GrantEvent,
@@ -463,6 +464,30 @@ impl EntitlementClaimHandler {
         // in Strict mode (no-op in Open mode).
         if let Ok(id) = remote_node_id.parse::<iroh::EndpointId>() {
             self.auth.allow(id);
+        }
+
+        // A re-invited node clears its byte-plane deny entry before the new
+        // window can reach it (the head is signed without the node's hash).
+        if let Some(issuing) = self.window_issuing.as_ref() {
+            let v2 = self.space_v2.as_deref().or(issuing.space_v2.as_deref());
+            if let Some(space_v2) = v2
+                && space_v2.is_v2(&issued.share_id)
+                && let Ok(node) = remote_node_id.parse::<iroh::EndpointId>()
+            {
+                let now = crate::services::window_service::now_secs();
+                if let Err(error) = SpaceV2Service::readmit_node(
+                    space_v2,
+                    &self.ticket_store,
+                    &issuing.device,
+                    &issued.share_id,
+                    node,
+                    now,
+                )
+                .await
+                {
+                    tracing::warn!(%error, "v2 readmission head failed");
+                }
+            }
         }
 
         let window = self

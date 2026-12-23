@@ -279,10 +279,15 @@ impl SpaceV2Service {
             spaces: RwLock::new(HashMap::new()),
             sequencer: std::sync::Mutex::new(HashMap::new()),
         };
+        let removed = store.removed_share_ids().await.unwrap_or_default();
         for stream_id in store.list_stream_ids("spacev2:").await? {
             let Some(space_id) = stream_id.strip_prefix("spacev2:") else {
                 continue;
             };
+            if removed.contains(space_id) {
+                // A removed Space is terminal for its namespace id (SPACE-008).
+                continue;
+            }
             if let Some(state) = fold_space(&store, space_id).await? {
                 let runtime = runtime_from_state(&state);
                 let mut spaces = lock_spaces(&service.spaces);
@@ -315,14 +320,16 @@ impl SpaceV2Service {
         Ok(self.keys.load_space(space_id)?.map(|keys| keys.k_secret))
     }
 
-    /// Whether this node holds `K` for any owned v2 Space.
+    /// Whether this node holds `K` for any known, non-removed v2 Space.
     pub fn owns_any_space(&self) -> bool {
-        self.keys.any_space()
+        let spaces = read_spaces(&self.spaces);
+        spaces.keys().any(|id| self.keys.has_space_key(id))
     }
 
-    /// Whether this node holds `K` for `space_id`.
+    /// Whether this node owns `space_id`: it holds `K` and the Space is in the
+    /// service (a removed Space stays out even while its key file lingers).
     pub fn is_owner(&self, space_id: &str) -> bool {
-        self.keys.has_space_key(space_id)
+        self.keys.has_space_key(space_id) && self.knows(space_id)
     }
 
     /// Whether `space_id` is a v2 Space this node knows about in its cache.
@@ -335,6 +342,19 @@ impl SpaceV2Service {
     /// Whether this node already holds state for `space_id` (owned or joined).
     pub fn knows(&self, space_id: &str) -> bool {
         read_spaces(&self.spaces).contains_key(space_id)
+    }
+
+    /// Drops `space_id` from the service (removed or purged): the cache entry
+    /// and the sequencer lock go, and the old state is returned so the caller
+    /// can stage its hashes for reclaim. The stream and key file are left to
+    /// the caller.
+    pub fn forget(&self, space_id: &str) -> Option<SpaceV2> {
+        let removed = lock_spaces(&self.spaces).remove(space_id);
+        self.sequencer
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(space_id);
+        removed
     }
 
     /// Serializes head-signing work per Space: one guard from reading the
@@ -547,7 +567,7 @@ impl SpaceV2Service {
         let spaces = read_spaces(&self.spaces);
         spaces
             .get(space_id)
-            .is_some_and(|space| serves_head_in(space, self.is_owner(space_id)))
+            .is_some_and(|space| serves_head_in(space, self.keys.has_space_key(space_id)))
     }
 
     /// Whether this node holds a verified head for any joined Space.
@@ -562,7 +582,7 @@ impl SpaceV2Service {
         let spaces = read_spaces(&self.spaces);
         spaces
             .iter()
-            .any(|(space_id, space)| serves_head_in(space, self.is_owner(space_id)))
+            .any(|(space_id, space)| serves_head_in(space, self.keys.has_space_key(space_id)))
     }
 
     /// Whether `space_id` references `hash`: a content reference of a held

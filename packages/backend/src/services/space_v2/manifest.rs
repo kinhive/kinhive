@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail};
+use iroh::SecretKey;
 use iroh_blobs::Hash;
 use iroh_blobs::api::TempTag;
 use kinhive_protocol::{
@@ -17,6 +18,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::AppState;
 use crate::domain::space_v2_reducer::V2Event;
+use crate::store::ticket_store::SqliteTicketStore;
 
 use super::{PageSet, SpaceV2Service, read_blob, sign_owner_head, store_blob};
 
@@ -440,15 +442,41 @@ impl SpaceV2Service {
         {
             bail!("space {space_id} runtime is not rebuilt; refusing to compact");
         }
-        let dropped = self.with_space(space_id, |slot| {
+        let (dropped, dropped_hashes) = self.with_space(space_id, |slot| {
             let before = slot.runtime.page_sets.len();
+            let mut dropped_hashes: Vec<[u8; 32]> = Vec::new();
+            for (seq, set) in &slot.runtime.page_sets {
+                if *seq < checkpoint_seq {
+                    dropped_hashes.extend(set.content_refs.iter().copied());
+                    dropped_hashes.extend(set.pages.iter().map(|page| page.hash));
+                }
+            }
             slot.runtime
                 .page_sets
                 .retain(|seq, _| *seq >= checkpoint_seq);
-            before - slot.runtime.page_sets.len()
+            let retained: BTreeSet<[u8; 32]> = slot
+                .runtime
+                .page_sets
+                .values()
+                .flat_map(|set| {
+                    set.content_refs
+                        .iter()
+                        .copied()
+                        .chain(set.pages.iter().map(|page| page.hash))
+                })
+                .collect();
+            let count = before - slot.runtime.page_sets.len();
+            let mut to_stage: BTreeSet<[u8; 32]> = dropped_hashes.into_iter().collect();
+            to_stage.retain(|hash| !retained.contains(hash));
+            (count, to_stage.into_iter().collect::<Vec<_>>())
         });
         self.emit(space_id, &[V2Event::Compacted { checkpoint_seq }])
             .await?;
+        // The bytes only the dropped page sets referenced become reclaim
+        // candidates (A.3); anything a retained set still names stays.
+        if !dropped_hashes.is_empty() {
+            self.stage_release(state, space_id, &dropped_hashes).await?;
+        }
 
         // Drop epoch keys no retained page set uses (P-CAP-23).
         if let Ok(Some(keys)) = self.keys.load_space(space_id) {
@@ -559,18 +587,15 @@ impl SpaceV2Service {
         held_tags.push(index_tag);
         let seq = latest.body().seq + 1;
 
-        let mut denied_grants = projected.denied_grants();
-        for grant in extra_denied_grants {
-            if !denied_grants.contains(&grant) {
-                denied_grants.push(grant);
-            }
-        }
-        let mut denied_nodes = projected.denied_nodes();
-        for node in extra_denied_nodes {
-            if !denied_nodes.contains(&node) {
-                denied_nodes.push(node);
-            }
-        }
+        let (denied_grants, denied_nodes) = next_deny_registers(
+            &state.ticket_store,
+            space_id,
+            &projected,
+            &extra_denied_grants,
+            &extra_denied_nodes,
+            now,
+        )
+        .await?;
 
         let device = state.endpoint.secret_key().clone();
         let term_certificate = projected
@@ -663,7 +688,30 @@ impl SpaceV2Service {
         extra_denied_nodes: Vec<[u8; 32]>,
         now: u64,
     ) -> Result<Vec<V2Event>> {
-        let service = &state.space_v2;
+        Self::deny_update_events_with(
+            &state.space_v2,
+            &state.ticket_store,
+            state.endpoint.secret_key(),
+            space_id,
+            extra_denied_grants,
+            extra_denied_nodes,
+            now,
+        )
+        .await
+    }
+
+    /// Like [`Self::deny_update_events`], for callers holding the service, the
+    /// ticket store and the signing device instead of the full state.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn deny_update_events_with(
+        service: &SpaceV2Service,
+        store: &SqliteTicketStore,
+        device: &SecretKey,
+        space_id: &str,
+        extra_denied_grants: Vec<[u8; 16]>,
+        extra_denied_nodes: Vec<[u8; 32]>,
+        now: u64,
+    ) -> Result<Vec<V2Event>> {
         let keys = service
             .keys
             .load_space(space_id)?
@@ -676,23 +724,19 @@ impl SpaceV2Service {
             .latest_head()
             .cloned()
             .ok_or_else(|| anyhow!("space {space_id} has no head"))?;
-        let mut denied_grants = projected.denied_grants();
-        for grant in extra_denied_grants {
-            if !denied_grants.contains(&grant) {
-                denied_grants.push(grant);
-            }
-        }
-        let mut denied_nodes = projected.denied_nodes();
-        for node in extra_denied_nodes {
-            if !denied_nodes.contains(&node) {
-                denied_nodes.push(node);
-            }
-        }
+        let (denied_grants, denied_nodes) = next_deny_registers(
+            store,
+            space_id,
+            &projected,
+            &extra_denied_grants,
+            &extra_denied_nodes,
+            now,
+        )
+        .await?;
         if denied_grants == projected.denied_grants() && denied_nodes == projected.denied_nodes() {
             return Ok(Vec::new());
         }
         let seq = latest.body().seq + 1;
-        let device = state.endpoint.secret_key().clone();
         let term_certificate = projected
             .term_certificate
             .as_ref()
@@ -704,7 +748,7 @@ impl SpaceV2Service {
         let space_key = space_id.parse::<kinhive_protocol::SpaceId>()?;
         let head = sign_owner_head(
             &keys.k_secret,
-            &device,
+            device,
             &space_key,
             term_certificate,
             device_certificate,
@@ -717,7 +761,14 @@ impl SpaceV2Service {
             latest.body().envelopes,
             denied_grants,
             denied_nodes,
-        )?;
+        )
+        .with_context(|| {
+            format!(
+                "deny register full: {} denied grants and {} denied nodes exceed the head limit",
+                projected.denied_grants().len(),
+                projected.denied_nodes().len()
+            )
+        })?;
         let previous_set = service
             .space(space_id)
             .and_then(|space| {
@@ -733,6 +784,42 @@ impl SpaceV2Service {
             slot.runtime.page_sets.insert(seq, previous_set);
         });
         Ok(vec![V2Event::HeadSigned { head }])
+    }
+
+    /// Clears `node` from the byte-plane deny register when a fresh grant
+    /// makes it a holder again: signs a deny-update head without its hash
+    /// before the new window is delivered.
+    pub async fn readmit_node(
+        service: &SpaceV2Service,
+        store: &SqliteTicketStore,
+        device: &SecretKey,
+        space_id: &str,
+        node: iroh::EndpointId,
+        now: u64,
+    ) -> Result<()> {
+        let _guard = service.lock_sequencer(space_id).await;
+        let Some(projected) = service.space_state(space_id).await? else {
+            return Ok(());
+        };
+        let Ok(space_key) = space_id.parse::<kinhive_protocol::SpaceId>() else {
+            return Ok(());
+        };
+        let hash = kinhive_protocol::deny_node_hash(&space_key, &node);
+        if !projected.denied_nodes().contains(&hash) {
+            return Ok(());
+        }
+        let events = Self::deny_update_events_with(
+            service,
+            store,
+            device,
+            space_id,
+            Vec::new(),
+            Vec::new(),
+            now,
+        )
+        .await?;
+        service.emit(space_id, &events).await?;
+        Ok(())
     }
 
     /// Every content hash the owned v2 live sets protect.
@@ -1050,4 +1137,79 @@ pub(crate) async fn ensure_owner_entries(
         }
     }
     Ok(entries)
+}
+
+/// Prunes the deny registers for a new head and applies the new entries: a
+/// closed grant stays listed until its `prune_at`; an active grant un-denies
+/// its node; the extras are appended. Keeps both registers inside the head
+/// limit for the lifetime of revocation windows.
+async fn next_deny_registers(
+    store: &SqliteTicketStore,
+    space_id: &str,
+    projected: &crate::domain::space_v2_reducer::V2State,
+    extra_denied_grants: &[[u8; 16]],
+    extra_denied_nodes: &[[u8; 32]],
+    now: u64,
+) -> Result<(Vec<[u8; 16]>, Vec<[u8; 32]>)> {
+    let Ok(space_key) = space_id.parse::<kinhive_protocol::SpaceId>() else {
+        return Ok((projected.denied_grants(), projected.denied_nodes()));
+    };
+    let mut keep_grants: BTreeSet<[u8; 16]> = BTreeSet::new();
+    let mut keep_nodes: BTreeSet<[u8; 32]> = BTreeSet::new();
+    let mut active_nodes: BTreeSet<[u8; 32]> = BTreeSet::new();
+    for stream_id in store.list_stream_ids("grant:").await? {
+        let Some(grant_id) = stream_id.strip_prefix("grant:") else {
+            continue;
+        };
+        let Some(record) = store.materialize_grant(grant_id).await? else {
+            continue;
+        };
+        if record.state.share_id != space_id {
+            continue;
+        }
+        let Some(key) = record.grant_key() else {
+            continue;
+        };
+        let node_hash = record
+            .state
+            .node_id
+            .parse::<iroh::EndpointId>()
+            .ok()
+            .map(|node| kinhive_protocol::deny_node_hash(&space_key, &node));
+        if record.state.is_closed() {
+            if record
+                .state
+                .closed_prune_at
+                .is_some_and(|prune_at| prune_at > now)
+            {
+                keep_grants.insert(key);
+                if let Some(hash) = node_hash {
+                    keep_nodes.insert(hash);
+                }
+            }
+        } else if let Some(hash) = node_hash {
+            active_nodes.insert(hash);
+        }
+    }
+    let mut denied_grants: Vec<[u8; 16]> = projected
+        .denied_grants()
+        .into_iter()
+        .filter(|grant| keep_grants.contains(grant))
+        .collect();
+    for grant in extra_denied_grants {
+        if !denied_grants.contains(grant) {
+            denied_grants.push(*grant);
+        }
+    }
+    let mut denied_nodes: Vec<[u8; 32]> = projected
+        .denied_nodes()
+        .into_iter()
+        .filter(|hash| keep_nodes.contains(hash) && !active_nodes.contains(hash))
+        .collect();
+    for node in extra_denied_nodes {
+        if !denied_nodes.contains(node) {
+            denied_nodes.push(*node);
+        }
+    }
+    Ok((denied_grants, denied_nodes))
 }

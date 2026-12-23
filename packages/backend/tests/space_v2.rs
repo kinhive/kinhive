@@ -2259,3 +2259,306 @@ async fn unchanged_entries_are_not_refetched_on_the_next_head() {
         b"beta-v2"
     );
 }
+
+#[tokio::test]
+async fn removing_a_v2_space_forgets_it_and_stages_its_hashes() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-remove").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"alpha")])
+        .await
+        .unwrap();
+    let content_hash = entries(&owner, &space_id)["a.txt"].live_refs()[0].hash;
+    assert!(
+        owner
+            .state
+            .mirror_state
+            .list_pending_reclaims(&space_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    kinhive_backend::services::share_service::remove_share(&owner.state, &space_id, false)
+        .await
+        .unwrap();
+    assert!(
+        !owner.state.space_v2.knows(&space_id),
+        "a removed Space leaves the service cache"
+    );
+    assert!(!owner.state.space_v2.is_v2(&space_id));
+    assert!(!owner.state.space_v2.is_owner(&space_id));
+    let pending = owner
+        .state
+        .mirror_state
+        .list_pending_reclaims(&space_id)
+        .await
+        .unwrap();
+    assert!(
+        pending.contains(&hex::encode(content_hash)),
+        "the content hash is staged for reclaim: {pending:?}"
+    );
+    assert!(
+        !owner
+            .state
+            .space_v2
+            .live_content_hashes()
+            .contains(&iroh_blobs::Hash::from(content_hash)),
+        "the removed Space no longer protects its bytes"
+    );
+}
+
+#[tokio::test]
+async fn compacting_stages_the_hashes_of_dropped_page_sets() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-compact-stage").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let old_hash = entries(&owner, &space_id)["a.txt"].live_refs()[0].hash;
+    sequence(&owner, &space_id, &[file("a.txt", b"two")])
+        .await
+        .unwrap();
+    let new_hash = entries(&owner, &space_id)["a.txt"].live_refs()[0].hash;
+    let head_seq = newest_head(&owner, &space_id).body().seq;
+    let compacted = owner
+        .state
+        .space_v2
+        .compact(&owner.state, &space_id, head_seq)
+        .await
+        .unwrap();
+    assert!(compacted >= 1, "at least one page set was dropped");
+    let pending = owner
+        .state
+        .mirror_state
+        .list_pending_reclaims(&space_id)
+        .await
+        .unwrap();
+    assert!(
+        pending.contains(&hex::encode(old_hash)),
+        "the dropped version's content ref is staged: {pending:?}"
+    );
+    assert!(
+        !pending.contains(&hex::encode(new_hash)),
+        "a hash a retained set still names stays live: {pending:?}"
+    );
+}
+
+#[tokio::test]
+async fn deny_registers_prune_once_the_revocation_window_closes() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-deny-prune").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    let grants = owner
+        .state
+        .ticket_store
+        .projected_peer_grants_for_share(&space_id)
+        .await
+        .unwrap();
+    let grant = grants
+        .iter()
+        .find(|grant| grant.node_id == holder.state.endpoint.id().to_string())
+        .expect("holder's grant")
+        .clone();
+    let grant_key = kinhive_backend::store::window_store::grant_key(&grant.grant_id).unwrap();
+    let removal = GrantRemoval {
+        grants: vec![RevokedGrant {
+            node_id: grant.node_id.clone(),
+            share_id: space_id.clone(),
+        }],
+        ..GrantRemoval::default()
+    };
+    kinhive_backend::services::revocation_service::revoke_grants(
+        &owner.state,
+        &removal,
+        Vec::new(),
+    )
+    .await
+    .unwrap();
+    let node_hash = kinhive_protocol::deny_node_hash(
+        &space_id.parse::<kinhive_protocol::SpaceId>().unwrap(),
+        &holder.state.endpoint.id(),
+    );
+    let head = newest_head(&owner, &space_id);
+    assert!(head.body().denied_grants.as_slice().contains(&grant_key));
+    assert!(head.body().denied_nodes.as_slice().contains(&node_hash));
+    let record = owner
+        .state
+        .ticket_store
+        .materialize_grant(&grant.grant_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let prune_at = record
+        .state
+        .closed_prune_at
+        .expect("a closed grant carries its prune instant");
+
+    SpaceV2Service::rotate_epoch(
+        &owner.state,
+        &space_id,
+        "test-keep",
+        prune_at.saturating_sub(1),
+    )
+    .await
+    .unwrap();
+    let kept = newest_head(&owner, &space_id);
+    assert!(
+        kept.body().denied_grants.as_slice().contains(&grant_key),
+        "the entry stays listed until the horizon passes"
+    );
+    assert!(kept.body().denied_nodes.as_slice().contains(&node_hash));
+
+    SpaceV2Service::rotate_epoch(&owner.state, &space_id, "test-prune", prune_at)
+        .await
+        .unwrap();
+    let pruned = newest_head(&owner, &space_id);
+    assert!(
+        !pruned.body().denied_grants.as_slice().contains(&grant_key),
+        "the entry is pruned once its revocation window closed"
+    );
+    assert!(!pruned.body().denied_nodes.as_slice().contains(&node_hash));
+}
+
+#[tokio::test]
+async fn a_reinvited_node_is_served_again() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-reinvite").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+
+    let grants = owner
+        .state
+        .ticket_store
+        .projected_peer_grants_for_share(&space_id)
+        .await
+        .unwrap();
+    let grant = grants
+        .iter()
+        .find(|grant| grant.node_id == holder.state.endpoint.id().to_string())
+        .expect("holder's grant")
+        .clone();
+    let removal = GrantRemoval {
+        grants: vec![RevokedGrant {
+            node_id: grant.node_id.clone(),
+            share_id: space_id.clone(),
+        }],
+        ..GrantRemoval::default()
+    };
+    kinhive_backend::services::revocation_service::revoke_grants(
+        &owner.state,
+        &removal,
+        Vec::new(),
+    )
+    .await
+    .unwrap();
+    let space_key = space_id.parse::<kinhive_protocol::SpaceId>().unwrap();
+    let node_hash = kinhive_protocol::deny_node_hash(&space_key, &holder.state.endpoint.id());
+    assert!(
+        newest_head(&owner, &space_id)
+            .body()
+            .denied_nodes
+            .as_slice()
+            .contains(&node_hash)
+    );
+
+    // A fresh active grant for the same node (normally minted by a claim)
+    // un-denies it: readmission signs a head without its hash.
+    let fresh_grant = "0123456789abcdef0123456789abcdef";
+    let events = vec![window_service::grant_event(
+        fresh_grant,
+        kinhive_backend::domain::grant_reducer::GrantEvent::Created {
+            node_id: holder.state.endpoint.id().to_string(),
+            share_id: space_id.clone(),
+            capability: "Read".to_owned(),
+            entitlement_id: None,
+            epoch: 0,
+            write_scope: None,
+        },
+    )];
+    kinhive_backend::store::event_emitter::emit_strict(&owner.state.ticket_store, &events)
+        .await
+        .unwrap();
+    SpaceV2Service::readmit_node(
+        &owner.state.space_v2,
+        &owner.state.ticket_store,
+        owner.state.endpoint.secret_key(),
+        &space_id,
+        holder.state.endpoint.id(),
+        window_service::now_secs(),
+    )
+    .await
+    .unwrap();
+    let head = newest_head(&owner, &space_id);
+    assert!(
+        !head.body().denied_nodes.as_slice().contains(&node_hash),
+        "an active grant un-denies the node"
+    );
+    assert!(
+        head.body()
+            .denied_grants
+            .as_slice()
+            .contains(&kinhive_backend::store::window_store::grant_key(&grant.grant_id).unwrap()),
+        "the revoked grant stays listed until its prune instant"
+    );
+    let _ = fresh_grant;
+}
+
+#[tokio::test]
+async fn creating_a_v2_space_with_a_root_publishes_its_files() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("sub")).unwrap();
+    std::fs::write(root.path().join("a.txt"), b"hello").unwrap();
+    std::fs::write(root.path().join("sub/b.txt"), b"world").unwrap();
+    let created = kinhive_backend::services::share_service::create_share(
+        owner.state.clone(),
+        "v2-root-publish".to_owned(),
+        Some(root.path().to_str().unwrap().to_owned()),
+    )
+    .await
+    .unwrap();
+    let space_id = created.id.to_string();
+    let published = entries(&owner, &space_id);
+    assert_eq!(
+        published.get("a.txt").map(|entry| entry.live_refs().len()),
+        Some(1),
+        "the initial head names the root's files: {:?}",
+        published.keys().collect::<Vec<_>>()
+    );
+    assert!(published.contains_key("sub/b.txt"));
+
+    let holder = TestNode::start().await.unwrap();
+    let mirror = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, mirror.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read(mirror.path().join("a.txt")).unwrap(),
+        b"hello"
+    );
+    assert_eq!(
+        std::fs::read(mirror.path().join("sub/b.txt")).unwrap(),
+        b"world"
+    );
+}
