@@ -441,35 +441,7 @@ pub async fn sync_read_mirror_once(
         apply_outcome.results.extend(outcome.results);
     }
 
-    for entry in &apply_outcome.compat_entries {
-        state
-            .mirror_state
-            .upsert_name_map(&share_id, entry)
-            .await
-            .map_err(|e| AppError::internal(format!("failed to record name map row: {e}")))?;
-        let (kind, message) = match &entry.local_path {
-            Some(local) => (
-                ActivityEventKind::MaterializedWithAlias,
-                format!(
-                    "Materialized '{}' as '{}' ({})",
-                    entry.wire_display(),
-                    crate::sync::LocalNamePolicy::display_local(local),
-                    entry.reason.as_str()
-                ),
-            ),
-            None => (
-                ActivityEventKind::NameNotMaterialized,
-                format!(
-                    "Not materialized '{}' ({})",
-                    entry.wire_display(),
-                    entry.reason.as_str()
-                ),
-            ),
-        };
-        state
-            .record_activity(kind, message, Some(share_id.clone()), None, None)
-            .await;
-    }
+    record_compat_entries(state, &share_id, &apply_outcome.compat_entries).await?;
 
     // Persist all apply outcomes and newly detected reconciliation conflicts in
     // a single SQLite transaction.
@@ -516,7 +488,7 @@ pub async fn sync_read_mirror_once(
 ///
 /// The name index is threaded through every pass of a cycle so an alias
 /// created in one batch is visible to the next.
-async fn flush_apply_batch(
+pub(crate) async fn flush_apply_batch(
     root_path: &std::path::Path,
     batch: Vec<FsApplyWork>,
     name_index: &mut crate::sync::NameMapIndex,
@@ -532,6 +504,44 @@ async fn flush_apply_batch(
     .await?;
     *name_index = index;
     Ok(outcome)
+}
+
+/// Persist the name-map rows of an apply batch and report each as activity.
+pub(crate) async fn record_compat_entries(
+    state: &AppState,
+    share_id: &str,
+    entries: &[crate::sync::CompatEntry],
+) -> anyhow::Result<()> {
+    for entry in entries {
+        state
+            .mirror_state
+            .upsert_name_map(share_id, entry)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to record name map row: {e}")))?;
+        let (kind, message) = match &entry.local_path {
+            Some(local) => (
+                ActivityEventKind::MaterializedWithAlias,
+                format!(
+                    "Materialized '{}' as '{}' ({})",
+                    entry.wire_display(),
+                    crate::sync::LocalNamePolicy::display_local(local),
+                    entry.reason.as_str()
+                ),
+            ),
+            None => (
+                ActivityEventKind::NameNotMaterialized,
+                format!(
+                    "Not materialized '{}' ({})",
+                    entry.wire_display(),
+                    entry.reason.as_str()
+                ),
+            ),
+        };
+        state
+            .record_activity(kind, message, Some(share_id.to_string()), None, None)
+            .await;
+    }
+    Ok(())
 }
 
 async fn emit_sync_progress_updated_if_needed(
@@ -566,7 +576,8 @@ async fn emit_sync_progress_updated_if_needed(
     .await;
 }
 
-fn collect_sync_batch_ops(
+/// The mirror rows and conflicts one batch of apply results leaves behind.
+pub(crate) fn collect_sync_batch_ops(
     results: Vec<crate::sync::apply::FsApplyResult>,
     new_conflicts: Vec<crate::mirror_state::SyncConflict>,
 ) -> Vec<MirrorStateBatchOp> {

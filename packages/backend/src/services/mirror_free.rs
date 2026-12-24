@@ -149,6 +149,26 @@ pub async fn restore_path(
         )));
     }
 
+    if state.space_v2.knows(share_id) {
+        let written = crate::services::space_v2::SpaceV2Service::materialize_entry(
+            state,
+            share_id,
+            relative_path,
+        )
+        .await
+        .map_err(|e| AppError::internal(format!("failed to restore '{relative_path}': {e:#}")))?
+        .ok_or_else(|| {
+            AppError::conflict(format!(
+                "the owner no longer shares '{relative_path}'; there is nothing to restore"
+            ))
+        })?;
+        return Ok(Restored {
+            restored_bytes: written.size,
+            fetched_from_network: written.fetched,
+            already_mirrored: false,
+        });
+    }
+
     let space_id = crate::domain::space::SpaceId::from_str(share_id)
         .map_err(|e| AppError::bad_request(format!("invalid share id: {e}")))?;
     let doc = state

@@ -15,6 +15,7 @@ pub mod holder;
 pub mod key_service;
 pub mod key_store;
 pub mod manifest;
+mod materialize;
 mod watcher;
 
 use std::collections::{BTreeMap, HashMap};
@@ -134,6 +135,8 @@ pub struct SpaceRuntime {
     pub materialized: BTreeMap<String, [u8; 32]>,
     /// The `(term, seq)` of the head whose snapshot is fully materialised.
     pub materialized_seq: Option<(u64, u64)>,
+    /// The digest of the selection file `materialized_seq` was planned with.
+    pub materialized_selection: Option<iroh_blobs::Hash>,
     /// The held window carries Fetch only (no Read): this holder mirrors the
     /// ciphertext and materialises nothing.
     pub fetch_only: bool,

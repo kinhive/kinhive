@@ -342,6 +342,12 @@ impl SelectionMatcher {
         changed
     }
 
+    /// The digest of the file these rules came from; `None` without one. Two
+    /// equal digests plan alike.
+    pub fn digest(&self) -> Option<iroh_blobs::Hash> {
+        self.digest
+    }
+
     /// The parse error of the current file, when it has one.
     pub fn error(&self) -> Option<&SelectionParseError> {
         self.error.as_ref()

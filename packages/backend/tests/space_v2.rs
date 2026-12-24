@@ -21,6 +21,7 @@ use iroh_blobs::Hash;
 use kinhive_backend::config::AppConfig;
 use kinhive_backend::domain::edge_reducer::EdgeCapability;
 use kinhive_backend::domain::space_invite::SpaceInvite;
+use kinhive_backend::mirror_state::PathKind;
 use kinhive_backend::reconciler::{ReconciliationAction, ReconciliationInput, plan_reconciliation};
 use kinhive_backend::services::revocation_service::{GrantRemoval, RevokedGrant};
 use kinhive_backend::services::space_v2::{Freshness, SpaceV2Service};
@@ -2844,4 +2845,204 @@ async fn a_refused_removal_is_reported_and_retried() {
         .await
         .unwrap();
     assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"again");
+}
+
+/// A v2 holder joined to `space_id` with an empty mirror root.
+async fn v2_holder(owner: &TestNode, space_id: &str) -> (TestNode, tempfile::TempDir) {
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, owner, space_id, root.path())
+        .await
+        .unwrap();
+    (holder, root)
+}
+
+async fn sync_cleanly(holder: &TestNode, space_id: &str) -> Vec<String> {
+    let outcome = SpaceV2Service::sync_space(&holder.state, space_id)
+        .await
+        .unwrap();
+    assert!(outcome.failures.is_empty(), "{:?}", outcome.failures);
+    outcome.materialized
+}
+
+/// `.kinhive-select` narrows what a v2 holder fetches, and changing it
+/// re-plans the held head without waiting for a new one.
+///
+/// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-022]
+#[tokio::test]
+async fn the_selection_narrows_what_a_v2_holder_fetches() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-select").await.unwrap();
+    sequence(
+        &owner,
+        &space_id,
+        &[file("photos/a.jpg", b"a"), file("skip.bin", b"skip me")],
+    )
+    .await
+    .unwrap();
+    let skipped = Hash::from(entries(&owner, &space_id)["skip.bin"].live_refs()[0].hash);
+    let (holder, root) = v2_holder(&owner, &space_id).await;
+    let select = root.path().join(".kinhive-select");
+    std::fs::write(&select, "+ photos/\n").unwrap();
+
+    assert_eq!(sync_cleanly(&holder, &space_id).await, ["photos/a.jpg"]);
+    assert!(!root.path().join("skip.bin").exists());
+    assert!(
+        !holder.state.blobs.blobs().has(skipped).await.unwrap(),
+        "an unselected path is never fetched"
+    );
+    let mirror = &holder.state.mirror_state;
+    let row = mirror
+        .get_entry(&space_id, "skip.bin")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.path_kind, PathKind::Available);
+
+    std::fs::write(&select, "+ skip.bin\n").unwrap();
+    assert_eq!(sync_cleanly(&holder, &space_id).await, ["skip.bin"]);
+    assert_eq!(
+        std::fs::read(root.path().join("skip.bin")).unwrap(),
+        b"skip me"
+    );
+    assert!(
+        root.path().join("photos/a.jpg").exists(),
+        "a newly excluded path keeps its file"
+    );
+    assert!(sync_cleanly(&holder, &space_id).await.is_empty());
+}
+
+/// On a case-insensitive root a colliding name takes an alias, and later
+/// updates and removals follow the name map instead of the plain name.
+///
+/// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-022]
+#[tokio::test]
+async fn v2_paths_go_through_the_name_policy_and_the_name_map() {
+    use kinhive_backend::sync::{FsCapabilities, LocalNamePolicy, NameTarget};
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-names").await.unwrap();
+    sequence(
+        &owner,
+        &space_id,
+        &[file("d/A.txt", b"upper"), file("d/a.txt", b"lower")],
+    )
+    .await
+    .unwrap();
+    let (holder, root) = v2_holder(&owner, &space_id).await;
+    holder.state.mirror_state.set_local_name_policy(
+        &space_id,
+        LocalNamePolicy::for_target(
+            NameTarget::Posix,
+            FsCapabilities {
+                case_insensitive: true,
+                normalization_insensitive: false,
+            },
+        ),
+    );
+    sync_cleanly(&holder, &space_id).await;
+    let plain = root.path().join("d/A.txt");
+    let alias = root.path().join("d/a\u{F000} (case conflict 1).txt");
+    assert_eq!(std::fs::read(&plain).unwrap(), b"upper");
+    assert_eq!(std::fs::read(&alias).unwrap(), b"lower");
+    assert!(!root.path().join("d/a.txt").exists());
+
+    sequence(
+        &owner,
+        &space_id,
+        &[file("d/A.txt", b"upper"), file("d/a.txt", b"lower 2")],
+    )
+    .await
+    .unwrap();
+    sync_cleanly(&holder, &space_id).await;
+    assert_eq!(std::fs::read(&alias).unwrap(), b"lower 2");
+
+    sequence(&owner, &space_id, &[file("d/A.txt", b"upper")])
+        .await
+        .unwrap();
+    sync_cleanly(&holder, &space_id).await;
+    assert!(!alias.exists(), "the removal follows the name map");
+    assert_eq!(std::fs::read(&plain).unwrap(), b"upper");
+}
+
+/// A freed path stays freed across heads and comes back on restore, from the
+/// owner's current version.
+///
+/// Spec: specs/sync-reconciliation.md § "Freeing a Mirrored Path" [SYNC-018]
+#[tokio::test]
+async fn a_freed_v2_path_stays_freed_until_restored() {
+    use kinhive_backend::services::mirror_free::{free_path, restore_path};
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-freed").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let (holder, root) = v2_holder(&owner, &space_id).await;
+    sync_cleanly(&holder, &space_id).await;
+    let target = root.path().join("a.txt");
+
+    free_path(&holder.state, &space_id, "a.txt").await.unwrap();
+    assert!(!target.exists());
+    sequence(&owner, &space_id, &[file("a.txt", b"two!")])
+        .await
+        .unwrap();
+    sync_cleanly(&holder, &space_id).await;
+    assert!(!target.exists(), "a new head does not undo the free");
+
+    let restored = restore_path(&holder.state, &space_id, "a.txt")
+        .await
+        .unwrap();
+    assert_eq!(restored.restored_bytes, 4);
+    assert_eq!(std::fs::read(&target).unwrap(), b"two!");
+    let row = holder
+        .state
+        .mirror_state
+        .get_entry(&space_id, "a.txt")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.path_kind, PathKind::Mirrored);
+}
+
+/// A mirrored file the user replaced with a symlink is no longer the mirror's:
+/// its removal settles and leaves the replacement alone.
+///
+/// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-025]
+#[cfg(unix)]
+#[tokio::test]
+async fn removing_a_path_the_user_replaced_leaves_the_replacement() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-replaced").await.unwrap();
+    sequence(
+        &owner,
+        &space_id,
+        &[file("a.txt", b"a"), file("k.txt", b"k")],
+    )
+    .await
+    .unwrap();
+    let (holder, root) = v2_holder(&owner, &space_id).await;
+    sync_cleanly(&holder, &space_id).await;
+    let link = root.path().join("a.txt");
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink("k.txt", &link).unwrap();
+
+    sequence(&owner, &space_id, &[file("k.txt", b"k")])
+        .await
+        .unwrap();
+    sync_cleanly(&holder, &space_id).await;
+    assert!(link.symlink_metadata().unwrap().is_symlink());
+    let mirror = &holder.state.mirror_state;
+    assert!(
+        mirror
+            .get_entry(&space_id, "a.txt")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        mirror
+            .list_active_conflicts(&space_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
