@@ -416,6 +416,7 @@ pub async fn create_app_from_endpoint(
     );
     crate::services::space_v2::SpaceV2Service::rebuild_owner_runtime(&state, &removed_share_ids)
         .await?;
+    crate::services::space_v2::SpaceV2Service::restore_owner_watchers(&state);
 
     // Restore background sync workers. Write-capable spaces go through
     // start_bidirectional_sync so read-sync waits for the watcher baseline scan.

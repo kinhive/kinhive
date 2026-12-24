@@ -2562,3 +2562,204 @@ async fn creating_a_v2_space_with_a_root_publishes_its_files() {
         b"world"
     );
 }
+
+async fn rooted_v2_share(owner: &TestNode, name: &str, root: &std::path::Path) -> String {
+    kinhive_backend::services::share_service::create_share(
+        owner.state.clone(),
+        name.to_owned(),
+        Some(root.to_str().unwrap().to_owned()),
+    )
+    .await
+    .unwrap()
+    .id
+    .to_string()
+}
+
+/// The present (not tombstoned) paths of the owner's snapshot.
+fn live_paths(owner: &TestNode, space_id: &str) -> Vec<String> {
+    entries(owner, space_id)
+        .into_iter()
+        .filter(|(_, entry)| !entry.is_tombstone())
+        .map(|(path, _)| path)
+        .collect()
+}
+
+async fn wait_for_paths(owner: &TestNode, space_id: &str, expected: &[&str]) {
+    let result = wait_until(
+        Duration::from_secs(20),
+        Duration::from_millis(100),
+        || async { Ok(live_paths(owner, space_id) == expected) },
+    )
+    .await;
+    assert!(
+        result.is_ok(),
+        "expected {expected:?}, published {:?}",
+        live_paths(owner, space_id)
+    );
+}
+
+/// Spec: specs/watcher-behavior.md § "Owned Spaces (v2)" [WATCH-013]
+#[tokio::test]
+async fn a_change_under_an_owned_v2_root_signs_a_head() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("a.txt"), b"one").unwrap();
+    std::fs::write(root.path().join("gone.txt"), b"gone").unwrap();
+    let space_id = rooted_v2_share(&owner, "v2-watch", root.path()).await;
+    let first = newest_head(&owner, &space_id).body().seq;
+    let holder = TestNode::start().await.unwrap();
+    let mirror = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, mirror.path())
+        .await
+        .unwrap();
+
+    std::fs::write(root.path().join("a.txt"), b"two").unwrap();
+    std::fs::remove_file(root.path().join("gone.txt")).unwrap();
+    std::fs::create_dir(root.path().join("sub")).unwrap();
+    std::fs::write(root.path().join("sub/new.txt"), b"new").unwrap();
+    wait_for_paths(&owner, &space_id, &["a.txt", "sub/new.txt"]).await;
+    assert!(entries(&owner, &space_id)["gone.txt"].is_tombstone());
+
+    let result = wait_until(
+        Duration::from_secs(20),
+        Duration::from_millis(200),
+        || async {
+            let _ = SpaceV2Service::sync_space(&holder.state, &space_id).await;
+            Ok(
+                std::fs::read(mirror.path().join("a.txt")).is_ok_and(|bytes| bytes == b"two")
+                    && mirror.path().join("sub/new.txt").exists()
+                    && !mirror.path().join("gone.txt").exists(),
+            )
+        },
+    )
+    .await;
+    assert!(result.is_ok(), "the holder follows the owner's edits");
+
+    // Reading the tree must not wake the watcher into signing more heads.
+    let settled = newest_head(&owner, &space_id).body().seq;
+    assert!(settled > first);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(newest_head(&owner, &space_id).body().seq, settled);
+}
+
+/// Spec: specs/watcher-behavior.md § "Owned Spaces (v2)" [WATCH-013]
+#[tokio::test]
+async fn an_owned_v2_root_publishes_through_the_ignore_and_reserved_name_rules() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join(".kinhiveignore"), b"*.log\n").unwrap();
+    std::fs::write(root.path().join(".kinhive-select"), b"a.txt\n").unwrap();
+    std::fs::write(root.path().join(".bl-tmp-1-0"), b"partial").unwrap();
+    std::fs::write(root.path().join("a.txt"), b"a").unwrap();
+    std::fs::write(root.path().join("b.log"), b"b").unwrap();
+    let space_id = rooted_v2_share(&owner, "v2-ignore", root.path()).await;
+    assert_eq!(live_paths(&owner, &space_id), ["a.txt"]);
+
+    std::fs::write(root.path().join(".kinhiveignore"), b"a.txt\n").unwrap();
+    wait_for_paths(&owner, &space_id, &["b.log"]).await;
+}
+
+/// Spec: specs/watcher-behavior.md § "Owned Spaces (v2)" [WATCH-013]
+#[tokio::test]
+async fn an_owned_v2_watcher_resumes_after_restart() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("a.txt"), b"a").unwrap();
+    std::fs::write(root.path().join("offline-delete.txt"), b"x").unwrap();
+    let space_id = rooted_v2_share(&owner, "v2-watch-restart", root.path()).await;
+
+    let data = owner.close_returning_dir().await;
+    std::fs::remove_file(root.path().join("offline-delete.txt")).unwrap();
+    std::fs::write(root.path().join("offline.txt"), b"offline").unwrap();
+    let owner = TestNode::start_in(data).await.unwrap();
+    wait_for_paths(&owner, &space_id, &["a.txt", "offline.txt"]).await;
+    std::fs::write(root.path().join("online.txt"), b"online").unwrap();
+    wait_for_paths(&owner, &space_id, &["a.txt", "offline.txt", "online.txt"]).await;
+}
+
+/// An unmounted disk leaves an empty mount point: no deletion is published.
+///
+/// Spec: specs/watcher-behavior.md § "Owned Spaces (v2)" [WATCH-014]
+#[tokio::test]
+async fn an_emptied_mount_point_publishes_no_deletions() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let parent = tempfile::tempdir().unwrap();
+    let root = parent.path().join("disk");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(root.join("a.txt"), b"a").unwrap();
+    let space_id = rooted_v2_share(&owner, "v2-unmounted", &root).await;
+
+    let data = owner.close_returning_dir().await;
+    std::fs::rename(&root, parent.path().join("away")).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    let owner = TestNode::start_in(data).await.unwrap();
+    let before = newest_head(&owner, &space_id).body().seq;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(live_paths(&owner, &space_id), ["a.txt"]);
+    assert_eq!(newest_head(&owner, &space_id).body().seq, before);
+}
+
+/// Deleting the last file of a root the watcher knows is a real deletion.
+///
+/// Spec: specs/watcher-behavior.md § "Owned Spaces (v2)" [WATCH-014]
+#[tokio::test]
+async fn deleting_the_last_file_of_a_watched_root_is_published() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("a.txt"), b"a").unwrap();
+    let space_id = rooted_v2_share(&owner, "v2-last-file", root.path()).await;
+    std::fs::remove_file(root.path().join("a.txt")).unwrap();
+    wait_for_paths(&owner, &space_id, &[]).await;
+}
+
+/// Spec: specs/watcher-behavior.md § "Owned Spaces (v2)" [WATCH-015]
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unreadable_path_keeps_its_published_entry() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &std::path::Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("dir");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("inner.txt"), b"inner").unwrap();
+    std::fs::write(root.path().join("locked.txt"), b"locked").unwrap();
+    let space_id = rooted_v2_share(&owner, "v2-unreadable", root.path()).await;
+
+    std::fs::write(root.path().join("locked.txt"), b"locked, edited").unwrap();
+    mode(&root.path().join("locked.txt"), 0o000);
+    mode(&dir, 0o000);
+    if std::fs::read_dir(&dir).is_ok() {
+        return; // running as root: permission bits do not apply
+    }
+    std::fs::write(root.path().join("new.txt"), b"new").unwrap();
+    wait_for_paths(
+        &owner,
+        &space_id,
+        &["dir/inner.txt", "locked.txt", "new.txt"],
+    )
+    .await;
+    mode(&dir, 0o755);
+}
+
+/// Spec: specs/watcher-behavior.md § "Watcher Lifecycle" [WATCH-006]
+#[tokio::test]
+async fn removing_an_owned_v2_space_stops_its_watcher() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("a.txt"), b"a").unwrap();
+    let space_id = rooted_v2_share(&owner, "v2-watch-stop", root.path()).await;
+    let doc_id = space_id
+        .parse::<kinhive_backend::domain::space::SpaceId>()
+        .unwrap();
+    assert!(owner.state.watchers.has_watcher(&doc_id).await);
+    kinhive_backend::services::share_service::remove_share(&owner.state, &space_id, false)
+        .await
+        .unwrap();
+    assert!(!owner.state.watchers.has_watcher(&doc_id).await);
+    std::fs::write(root.path().join("b.txt"), b"b").unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(!owner.state.space_v2.knows(&space_id));
+}

@@ -15,6 +15,7 @@ pub mod holder;
 pub mod key_service;
 pub mod key_store;
 pub mod manifest;
+mod watcher;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -386,6 +387,19 @@ impl SpaceV2Service {
             entry.state = state.clone();
         }
         Ok(folded)
+    }
+
+    /// Whether the cached snapshot names at least one present file.
+    pub(crate) fn has_live_entries(&self, space_id: &str) -> bool {
+        read_spaces(&self.spaces)
+            .get(space_id)
+            .is_some_and(|space| {
+                space
+                    .runtime
+                    .entries
+                    .values()
+                    .any(|entry| !entry.is_tombstone())
+            })
     }
 
     /// A clone of the cached Space, when loaded.

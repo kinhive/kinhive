@@ -1,6 +1,6 @@
 //! The sequencer: snapshots, signed heads, history retention and compaction.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::SeekFrom;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -40,6 +40,77 @@ pub struct SequenceOutcome {
     pub sequenced: bool,
     /// The head sequence number after the pass.
     pub seq: u64,
+}
+
+/// What a repeated scan of one root carries from pass to pass.
+///
+/// A file whose length and modification time still match `known` is not read
+/// again, so an idle pass costs one `stat` per file instead of a full hash.
+#[derive(Debug, Default)]
+pub(crate) struct ScanMemory {
+    /// Fingerprints of the files as the newest head names them.
+    pub(crate) known: HashMap<String, FileFingerprint>,
+    /// Paths this scan could not read: whatever the previous snapshot holds at
+    /// or below them is carried over, never turned into a tombstone.
+    pub(crate) unreadable: Vec<String>,
+    /// Files this pass could not seal; they keep their previous entry.
+    pub(crate) skipped: Vec<String>,
+}
+
+impl ScanMemory {
+    fn covers_unreadable(&self, path: &str) -> bool {
+        self.unreadable.iter().any(|prefix| {
+            path.strip_prefix(prefix.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
+}
+
+/// One file's content, hashed and sealed before the head-signing lock is taken.
+enum PreparedFile {
+    /// The previous snapshot already names this exact content.
+    Unchanged(ManifestEntry),
+    Sealed {
+        size: u64,
+        mtime_secs: Option<u64>,
+        key: SymKey,
+        ciphertexts: Vec<CiphertextRef>,
+    },
+}
+
+/// Content blobs sealed by a pass that has not signed its head yet.
+///
+/// Dropping it with hashes left means the pass was cancelled (its watcher stopped),
+/// so the blobs are staged for reclaim from a task of their own.
+struct SealedBlobs {
+    state: Arc<AppState>,
+    space_id: String,
+    hashes: Vec<[u8; 32]>,
+}
+
+impl SealedBlobs {
+    async fn stage(mut self) {
+        for hash in std::mem::take(&mut self.hashes) {
+            discard_content_blob(&self.state, &self.space_id, hash).await;
+        }
+    }
+}
+
+impl Drop for SealedBlobs {
+    fn drop(&mut self) {
+        let hashes = std::mem::take(&mut self.hashes);
+        if hashes.is_empty() {
+            return;
+        }
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let (state, space_id) = (self.state.clone(), std::mem::take(&mut self.space_id));
+            runtime.spawn(async move {
+                for hash in hashes {
+                    discard_content_blob(&state, &space_id, hash).await;
+                }
+            });
+        }
+    }
 }
 
 /// Runtime state that follows a rotated head; cached only after the head's
@@ -179,22 +250,40 @@ impl SpaceV2Service {
         files: &[SnapshotFile],
         now: u64,
     ) -> Result<SequenceOutcome> {
-        let _guard = state.space_v2.lock_sequencer(space_id).await;
-        let mut stored_content = Vec::new();
+        Self::sequence_files(state, space_id, files, now, None).await
+    }
+
+    /// Like [`Self::sequence_snapshot`] for a repeated scan of a live root: a
+    /// file that cannot be sealed keeps its previous entry and lands in
+    /// [`ScanMemory::skipped`] instead of failing the pass.
+    pub(crate) async fn sequence_scan(
+        state: &Arc<AppState>,
+        space_id: &str,
+        files: &[SnapshotFile],
+        memory: &mut ScanMemory,
+        now: u64,
+    ) -> Result<SequenceOutcome> {
+        Self::sequence_files(state, space_id, files, now, Some(memory)).await
+    }
+
+    async fn sequence_files(
+        state: &Arc<AppState>,
+        space_id: &str,
+        files: &[SnapshotFile],
+        now: u64,
+        memory: Option<&mut ScanMemory>,
+    ) -> Result<SequenceOutcome> {
+        let mut sealed = SealedBlobs {
+            state: state.clone(),
+            space_id: space_id.to_owned(),
+            hashes: Vec::new(),
+        };
         let outcome =
-            Self::sequence_snapshot_pass(state, space_id, files, now, &mut stored_content).await;
-        if outcome.is_err() {
-            for hash in stored_content {
-                if let Err(err) =
-                    SpaceV2Service::stage_release(&state.space_v2, state, space_id, &[hash]).await
-                {
-                    tracing::warn!(
-                        space_id = %space_id,
-                        error = %err,
-                        "failed to stage an abandoned content blob for reclaim"
-                    );
-                }
-            }
+            Self::sequence_snapshot_pass(state, space_id, files, now, memory, &mut sealed).await;
+        if outcome.is_ok() {
+            sealed.hashes.clear();
+        } else {
+            sealed.stage().await;
         }
         outcome
     }
@@ -204,12 +293,68 @@ impl SpaceV2Service {
         space_id: &str,
         files: &[SnapshotFile],
         now: u64,
-        stored_content: &mut Vec<[u8; 32]>,
+        mut memory: Option<&mut ScanMemory>,
+        sealed: &mut SealedBlobs,
     ) -> Result<SequenceOutcome> {
         let service = &state.space_v2;
         // Held until the head is emitted and its page set cached, so a reclaim
         // sweep cannot collect a fresh blob that nothing references yet.
         let mut held_tags: Vec<TempTag> = Vec::new();
+        let keys = service
+            .keys
+            .load_space(space_id)?
+            .ok_or_else(|| anyhow!("space {space_id} has no owner key material"))?;
+
+        // Hashing and sealing run without the sequencer lock: a revocation
+        // takes the same lock and must not wait for a large file.
+        let projected = service
+            .space_state(space_id)
+            .await?
+            .ok_or_else(|| anyhow!("space {space_id} has no v2 state"))?;
+        if projected.purged {
+            bail!("space {space_id} is purged");
+        }
+        let before = ensure_owner_entries(state, space_id, &projected, &keys).await?;
+        let mut prepared: BTreeMap<String, PreparedFile> = BTreeMap::new();
+        let mut fingerprints: HashMap<String, FileFingerprint> = HashMap::new();
+        let mut skipped: Vec<String> = Vec::new();
+        for file in files {
+            let known = memory
+                .as_deref()
+                .and_then(|memory| memory.known.get(&file.path))
+                .copied();
+            match prepare_file(
+                state,
+                space_id,
+                file,
+                before.get(&file.path),
+                known,
+                &keys.space_secret,
+                sealed,
+                &mut held_tags,
+            )
+            .await
+            {
+                Ok((ready, fingerprint)) => {
+                    prepared.insert(file.path.clone(), ready);
+                    fingerprints.insert(file.path.clone(), fingerprint);
+                }
+                Err(err) if memory.is_some() => {
+                    tracing::warn!(
+                        space_id = %space_id,
+                        path = %file.path,
+                        error = %format!("{err:#}"),
+                        "file not published in this pass"
+                    );
+                    skipped.push(file.path.clone());
+                }
+                Err(err) => return Err(err),
+            }
+        }
+
+        let _guard = service.lock_sequencer(space_id).await;
+        // Read again under the lock: a rotation may have signed a head and
+        // added an epoch key meanwhile.
         let keys = service
             .keys
             .load_space(space_id)?
@@ -231,69 +376,18 @@ impl SpaceV2Service {
         let previous = ensure_owner_entries(state, space_id, &projected, &keys).await?;
         let seq = latest.body().seq + 1;
         let mut next: BTreeMap<String, ManifestEntry> = BTreeMap::new();
-
-        for file in files {
-            let existing = previous.get(&file.path);
-            let mut source = tokio::fs::File::open(&file.source)
-                .await
-                .with_context(|| format!("open {} while sequencing", file.source.display()))?;
-            let before = fingerprint(&source).await?;
-            let (read, plaintext_hash) = hash_stream(&mut source).await?;
-            if read != before.len {
-                bail!(
-                    "{} changed while it was hashed for sequencing",
-                    file.source.display()
-                );
-            }
-            let size = before.len;
-            let key = content_key(&keys.space_secret, &plaintext_hash);
-            if let Some(entry) = existing
-                && let EntryKind::File {
-                    size: previous_size,
-                    mtime_secs,
-                    content_key: existing_key,
-                    ..
-                } = &entry.kind
-                && *previous_size == size
-                && *existing_key == key
-                && *mtime_secs == file.mtime_secs
-            {
-                next.insert(file.path.clone(), entry.clone());
-                continue;
-            }
-            let entry = if size == 0 {
-                ManifestEntry::empty_file(file.path.as_bytes().to_vec(), file.mtime_secs, key, seq)?
-            } else {
-                if fingerprint(&source).await? != before {
-                    bail!("{} changed while it was hashed", file.source.display());
+        for (path, ready) in prepared {
+            let entry = ready.into_entry(&path, previous.get(&path), seq)?;
+            next.insert(path, entry);
+        }
+        if let Some(memory) = memory.as_deref() {
+            for (path, entry) in &previous {
+                if !next.contains_key(path)
+                    && (skipped.contains(path) || memory.covers_unreadable(path))
+                {
+                    next.insert(path.clone(), entry.clone());
                 }
-                source.seek(SeekFrom::Start(0)).await?;
-                let (hash, ciphertext_len, content_tag) = store_encrypted_content(
-                    state,
-                    space_id,
-                    source,
-                    &key,
-                    size,
-                    &plaintext_hash,
-                    before,
-                )
-                .await
-                .with_context(|| format!("seal {}", file.source.display()))?;
-                stored_content.push(hash);
-                held_tags.push(content_tag);
-                ManifestEntry::file(
-                    file.path.as_bytes().to_vec(),
-                    size,
-                    file.mtime_secs,
-                    key,
-                    vec![CiphertextRef {
-                        hash,
-                        size: ciphertext_len,
-                    }],
-                    seq,
-                )?
-            };
-            next.insert(file.path.clone(), entry);
+            }
         }
 
         for (path, entry) in &previous {
@@ -326,6 +420,10 @@ impl SpaceV2Service {
         }
 
         if next == previous {
+            if let Some(memory) = memory.as_deref_mut() {
+                memory.known = fingerprints;
+                memory.skipped = skipped;
+            }
             return Ok(SequenceOutcome {
                 sequenced: false,
                 seq: latest.body().seq,
@@ -407,6 +505,10 @@ impl SpaceV2Service {
                     .insert(page.hash, (page.bucket, page.part));
             }
         });
+        if let Some(memory) = memory {
+            memory.known = fingerprints;
+            memory.skipped = skipped;
+        }
         Ok(SequenceOutcome {
             sequenced: true,
             seq,
@@ -867,17 +969,148 @@ impl SpaceV2Service {
 
 /// Length and modification time of an open file, captured before hashing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct FileFingerprint {
+pub(crate) struct FileFingerprint {
     len: u64,
     modified: Option<std::time::SystemTime>,
 }
 
+impl FileFingerprint {
+    fn of(metadata: &std::fs::Metadata) -> Self {
+        Self {
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+        }
+    }
+}
+
 async fn fingerprint(file: &tokio::fs::File) -> Result<FileFingerprint> {
-    let metadata = file.metadata().await?;
-    Ok(FileFingerprint {
-        len: metadata.len(),
-        modified: metadata.modified().ok(),
-    })
+    Ok(FileFingerprint::of(&file.metadata().await?))
+}
+
+impl PreparedFile {
+    /// The manifest entry of this content in the snapshot of head `seq`.
+    fn into_entry(
+        self,
+        path: &str,
+        previous: Option<&ManifestEntry>,
+        seq: u64,
+    ) -> Result<ManifestEntry> {
+        let (size, mtime_secs, key, ciphertexts) = match self {
+            Self::Unchanged(entry) if previous == Some(&entry) => return Ok(entry),
+            Self::Unchanged(entry) => match entry.kind {
+                EntryKind::File {
+                    size,
+                    mtime_secs,
+                    content_key,
+                    ciphertexts,
+                } => (
+                    size,
+                    mtime_secs,
+                    content_key,
+                    ciphertexts.as_slice().to_vec(),
+                ),
+                EntryKind::Tombstone { .. } => bail!("{path}: a tombstone is not file content"),
+            },
+            Self::Sealed {
+                size,
+                mtime_secs,
+                key,
+                ciphertexts,
+            } => (size, mtime_secs, key, ciphertexts),
+        };
+        let path = path.as_bytes().to_vec();
+        Ok(if size == 0 {
+            ManifestEntry::empty_file(path, mtime_secs, key, seq)?
+        } else {
+            ManifestEntry::file(path, size, mtime_secs, key, ciphertexts, seq)?
+        })
+    }
+}
+
+/// Hashes one file and seals its content unless `previous` already names it.
+///
+/// `known` is the fingerprint the previous entry was read at: while it still
+/// matches, the file is not opened.
+#[allow(clippy::too_many_arguments)]
+async fn prepare_file(
+    state: &Arc<AppState>,
+    space_id: &str,
+    file: &SnapshotFile,
+    previous: Option<&ManifestEntry>,
+    known: Option<FileFingerprint>,
+    space_secret: &SymKey,
+    sealed: &mut SealedBlobs,
+    held_tags: &mut Vec<TempTag>,
+) -> Result<(PreparedFile, FileFingerprint)> {
+    let published = previous.and_then(|entry| match &entry.kind {
+        EntryKind::File {
+            size,
+            mtime_secs,
+            content_key,
+            ..
+        } => Some((entry, *size, *mtime_secs, *content_key)),
+        EntryKind::Tombstone { .. } => None,
+    });
+    if let Some(known) = known
+        && known.modified.is_some()
+        && let Some((entry, size, mtime_secs, _)) = published
+        && size == known.len
+        && mtime_secs == file.mtime_secs
+    {
+        let metadata = tokio::fs::metadata(&file.source)
+            .await
+            .with_context(|| format!("stat {} while sequencing", file.source.display()))?;
+        if FileFingerprint::of(&metadata) == known {
+            return Ok((PreparedFile::Unchanged(entry.clone()), known));
+        }
+    }
+
+    let mut source = tokio::fs::File::open(&file.source)
+        .await
+        .with_context(|| format!("open {} while sequencing", file.source.display()))?;
+    let before = fingerprint(&source).await?;
+    let (read, plaintext_hash) = hash_stream(&mut source).await?;
+    if read != before.len {
+        bail!(
+            "{} changed while it was hashed for sequencing",
+            file.source.display()
+        );
+    }
+    if fingerprint(&source).await? != before {
+        bail!("{} changed while it was hashed", file.source.display());
+    }
+    let size = before.len;
+    let key = content_key(space_secret, &plaintext_hash);
+    if let Some((entry, previous_size, mtime_secs, previous_key)) = published
+        && previous_size == size
+        && previous_key == key
+        && mtime_secs == file.mtime_secs
+    {
+        return Ok((PreparedFile::Unchanged(entry.clone()), before));
+    }
+    let mut ciphertexts = Vec::new();
+    if size > 0 {
+        source.seek(SeekFrom::Start(0)).await?;
+        let (hash, ciphertext_len, content_tag) =
+            store_encrypted_content(state, space_id, source, &key, size, &plaintext_hash, before)
+                .await
+                .with_context(|| format!("seal {}", file.source.display()))?;
+        sealed.hashes.push(hash);
+        held_tags.push(content_tag);
+        ciphertexts.push(CiphertextRef {
+            hash,
+            size: ciphertext_len,
+        });
+    }
+    Ok((
+        PreparedFile::Sealed {
+            size,
+            mtime_secs: file.mtime_secs,
+            key,
+            ciphertexts,
+        },
+        before,
+    ))
 }
 
 /// Streams the open file from its current position to EOF through blake3.

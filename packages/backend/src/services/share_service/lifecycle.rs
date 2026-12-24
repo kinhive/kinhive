@@ -286,33 +286,28 @@ async fn create_v2_share(
     name: String,
     root_path: Option<String>,
 ) -> Result<CreatedShare, AppError> {
+    if let Some(root) = root_path.as_deref()
+        && !Path::new(root).is_dir()
+    {
+        tokio::fs::create_dir_all(root)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to create the space root: {e}")))?;
+    }
     let created =
         crate::services::space_v2::SpaceV2Service::create_space(&state, &name, root_path.clone())
             .await
             .map_err(|e| AppError::internal(format!("failed to create v2 space: {e}")))?;
     let space_id = crate::domain::space::SpaceId::from_bytes(created.space_id.to_bytes());
 
-    // Creation signs an empty genesis snapshot; a root with files is
-    // published by sequencing it right away (one head for the initial state).
+    // Creation signs an empty genesis snapshot; the watcher publishes the
+    // root's files as the next head and every later change after it.
     if let Some(root) = root_path.as_deref() {
-        let root = Path::new(root);
-        if root.is_dir() {
-            let mut files = Vec::new();
-            collect_snapshot_files(root, root, &mut files)
-                .map_err(|e| AppError::internal(format!("failed to read the space root: {e}")))?;
-            if !files.is_empty() {
-                crate::services::space_v2::SpaceV2Service::sequence_snapshot(
-                    &state,
-                    &space_id.to_string(),
-                    &files,
-                    crate::services::window_service::now_secs(),
-                )
-                .await
-                .map_err(|e| {
-                    AppError::internal(format!("failed to publish the initial snapshot: {e}"))
-                })?;
-            }
-        }
+        crate::services::space_v2::SpaceV2Service::start_owner_watcher(
+            &state,
+            &space_id.to_string(),
+            Path::new(root),
+        )
+        .await;
     }
 
     state
@@ -408,6 +403,10 @@ async fn remove_v2_share(
         whitelist_lost_peers: whitelist_revoked_peers,
     };
     crate::services::revocation_service::revoke_grants(state, &removal, events).await?;
+    // Stopped before the hashes are captured; the lock is free only once the
+    // aborted pass let go of it, so no head can appear after this point.
+    state.watchers.stop_watcher(&share_id).await;
+    drop(state.space_v2.lock_sequencer(share_id_str).await);
     let was_owner = state.space_v2.is_owner(share_id_str);
     // Capture every hash the Space references and stage it for reclaim, then
     // drop the service entry so the live set no longer protects it (SPACE-009).
@@ -462,7 +461,6 @@ async fn remove_v2_share(
             .map_err(|e| AppError::internal(format!("failed to purge v2 space: {e}")))?;
     }
     state.space_v2.forget(share_id_str);
-    state.watchers.stop_watcher(&share_id).await;
     state.blob_share_index.deregister_share(share_id_str).await;
     state.content_providers.remove_space(share_id_str).await;
     state
@@ -669,45 +667,4 @@ fn containment_io(err: ContainmentError) -> std::io::Error {
         ContainmentError::Io(err) => err,
         err => std::io::Error::other(err),
     }
-}
-
-/// Collects the regular files under `dir` as snapshot inputs, named by their
-/// path relative to `root` with forward slashes. Symlinks are skipped.
-fn collect_snapshot_files(
-    root: &Path,
-    dir: &Path,
-    files: &mut Vec<crate::services::space_v2::SnapshotFile>,
-) -> std::io::Result<()> {
-    let mut entries: Vec<_> = std::fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?;
-    entries.sort_by_key(|entry| entry.file_name());
-    for entry in entries {
-        let path = entry.path();
-        let metadata = entry.metadata()?;
-        if metadata.file_type().is_symlink() {
-            continue;
-        }
-        if metadata.is_dir() {
-            collect_snapshot_files(root, &path, files)?;
-            continue;
-        }
-        if !metadata.is_file() {
-            continue;
-        }
-        let relative = path
-            .strip_prefix(root)
-            .map_err(|_| std::io::Error::other("path outside the space root"))?
-            .to_string_lossy()
-            .replace('\\', "/");
-        let mtime_secs = metadata
-            .modified()
-            .ok()
-            .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|duration| duration.as_secs());
-        files.push(crate::services::space_v2::SnapshotFile {
-            path: relative,
-            source: path,
-            mtime_secs,
-        });
-    }
-    Ok(())
 }

@@ -133,7 +133,7 @@ fn normalize_relative_path(full_path: &Path, root_path: &Path) -> Option<String>
 /// emitted under its original key and aliases never echo back as new keys.
 /// Reserved local-only names (atomic-write temporaries, name-policy probes)
 /// are never published.
-pub(super) fn normalize_relative_path_with_names(
+pub(crate) fn normalize_relative_path_with_names(
     full_path: &Path,
     root_path: &Path,
     mirror_state: Option<&MirrorStateStore>,
@@ -411,6 +411,125 @@ struct AbortOnDrop(tokio::task::AbortHandle);
 impl Drop for AbortOnDrop {
     fn drop(&mut self) {
         self.0.abort();
+    }
+}
+
+/// What one rescan of a watched root ended with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RescanOutcome {
+    /// The root matched what was already published.
+    Idle,
+    /// Changes were published.
+    Changed,
+    /// Some paths could not be read; the watcher rescans without an event.
+    Incomplete,
+    /// The Space is gone; the watcher ends.
+    Stopped,
+}
+
+/// Device and inode of the directory at `root`: a remount or a replaced
+/// directory changes it, and the OS watch keeps pointing at the old one.
+pub(crate) fn root_identity(root: &Path) -> Option<(u64, u64)> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let metadata = std::fs::metadata(root).ok()?;
+        Some((metadata.dev(), metadata.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::metadata(root).ok().map(|_| (0, 0))
+    }
+}
+
+/// Runs `rescan` once, then again after every burst of filesystem events under
+/// `root`; polls when OS-native watching is unavailable and retries on its own
+/// after a failed or incomplete pass.
+async fn rescan_loop<F, Fut>(
+    doc_id: SpaceId,
+    root: PathBuf,
+    cfg: WatcherRuntimeConfig,
+    rescan: F,
+    initial_scan: oneshot::Sender<Result<(), String>>,
+) where
+    F: Fn() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<RescanOutcome>> + Send,
+{
+    let mut readiness = Some(initial_scan);
+    let mut jitter = Jitter::for_task(seed_from_key(&doc_id.to_string()));
+    let mut delay = cfg.poll_min_interval;
+    loop {
+        // Armed before the scan, so a change made during it still wakes the loop.
+        let armed_root = root_identity(&root);
+        let mut events = if cfg.force_polling {
+            None
+        } else {
+            match notify_adapter::start_debounced_watcher(
+                root.clone(),
+                cfg.debounce_ms,
+                cfg.debounce_max_events,
+            ) {
+                Ok((rx, handle)) => Some((rx, AbortOnDrop(handle.abort_handle()))),
+                Err(err) => {
+                    watcher_warn!(doc_id, error = %err, "notify unavailable; polling the root");
+                    None
+                }
+            }
+        };
+        loop {
+            let result = rescan().await;
+            if let Some(tx) = readiness.take() {
+                let _ = tx.send(match &result {
+                    Ok(_) => Ok(()),
+                    Err(err) => Err(format!("{err:#}")),
+                });
+            }
+            let retry = match &result {
+                Ok(RescanOutcome::Stopped) => return,
+                Ok(RescanOutcome::Changed) => {
+                    delay = cfg.poll_min_interval;
+                    false
+                }
+                Ok(RescanOutcome::Idle) => {
+                    delay = if events.is_some() {
+                        cfg.poll_min_interval
+                    } else {
+                        next_poll_delay(delay, &cfg, &mut jitter)
+                    };
+                    false
+                }
+                Ok(RescanOutcome::Incomplete) => {
+                    delay = next_poll_delay(delay, &cfg, &mut jitter);
+                    true
+                }
+                Err(err) => {
+                    watcher_warn!(doc_id, error = %format!("{err:#}"), "root rescan failed");
+                    delay = next_poll_delay(delay, &cfg, &mut jitter);
+                    true
+                }
+            };
+            if result.is_err() {
+                tokio::time::sleep(delay).await;
+                break;
+            }
+            if root_identity(&root) != armed_root {
+                break;
+            }
+            let Some((rx, _)) = events.as_mut() else {
+                tokio::time::sleep(delay).await;
+                continue;
+            };
+            let event = if retry {
+                timeout(delay, rx.recv()).await.ok()
+            } else {
+                Some(rx.recv().await)
+            };
+            if matches!(event, Some(None)) {
+                tokio::time::sleep(delay).await;
+                break;
+            }
+            while rx.try_recv().is_ok() {}
+        }
     }
 }
 
@@ -716,6 +835,34 @@ impl WatcherManager {
         Ok(WatcherStartup {
             initial_scan: initial_scan_rx,
         })
+    }
+
+    /// Watch `root` for a Space whose publisher takes the whole tree at once:
+    /// `rescan` runs immediately and after every debounced burst of changes.
+    /// No-ops if a watcher for `doc_id` is already running.
+    ///
+    /// The root is never created: a missing one may be an unmounted disk.
+    pub(crate) async fn start_rescan_watcher<F, Fut>(
+        &self,
+        doc_id: SpaceId,
+        root: PathBuf,
+        cfg: WatcherRuntimeConfig,
+        rescan: F,
+    ) -> WatcherStartup
+    where
+        F: Fn() -> Fut + Send + 'static,
+        Fut: Future<Output = Result<RescanOutcome>> + Send + 'static,
+    {
+        let mut watchers = self.watchers.lock().await;
+        Self::prune_finished(&mut watchers, &doc_id);
+        if watchers.contains_key(&doc_id) {
+            return WatcherStartup::ready();
+        }
+        let (tx, initial_scan) = oneshot::channel();
+        let handle = tokio::spawn(rescan_loop(doc_id, root, cfg, rescan, tx));
+        watchers.insert(doc_id, vec![handle]);
+        watcher_log!(doc_id, "started rescan watcher");
+        WatcherStartup { initial_scan }
     }
 
     /// Abort the watcher for `doc_id`.
