@@ -1,39 +1,40 @@
 import { effect, track } from "ripple";
 import { t } from "../i18n/index.mts";
 import type { Children } from "ripple";
+import { read, type Reactive } from "../utils/reactive.mts";
 
 type Props = {
-  title: string;
-  isOpen: boolean;
+  title: Reactive<string>;
+  isOpen: Reactive<boolean>;
   onClose: () => void;
-  busy?: boolean;
-  wide?: boolean;
+  busy?: Reactive<boolean>;
+  wide?: Reactive<boolean>;
   children?: Children;
 };
 
 let modalCount = 0;
 
-export component Modal(&{
+export function Modal({
   title,
   isOpen,
   onClose,
   busy,
   wide,
   children,
-}: Props) {
-  const titleId = `modal-title-${modalCount += 1}`;
-  let &[dialogEl] = track<HTMLDialogElement | null>(null);
+}: Props) @{
+  const titleId = `modal-title-${(modalCount += 1)}`;
+  const dialogEl = track<HTMLDialogElement | null>(null);
   let trigger: HTMLElement | null = null;
 
   function restoreFocus() {
-    if (dialogEl?.open && dialogEl?.isConnected) return;
+    if (dialogEl.value?.open && dialogEl.value?.isConnected) return;
     const previous = trigger;
     trigger = null;
     if (previous && previous.isConnected) previous.focus();
   }
 
   function requestClose() {
-    if (busy) return;
+    if (read(busy)) return;
     onClose();
     queueMicrotask(() => {
       restoreFocus();
@@ -48,7 +49,7 @@ export component Modal(&{
       return;
     }
     if (e.key !== "Tab") return;
-    const el = dialogEl;
+    const el = dialogEl.value;
     if (!el?.open) return;
     const focusables = [
       ...el.querySelectorAll<HTMLElement>(
@@ -74,7 +75,7 @@ export component Modal(&{
   }
 
   function handleCancel(e: Event) {
-    if (busy) e.preventDefault();
+    if (read(busy)) e.preventDefault();
   }
 
   function handleBackdropClick(e: MouseEvent) {
@@ -82,17 +83,18 @@ export component Modal(&{
   }
 
   function handleDialogClose() {
-    if (isOpen) onClose();
+    if (read(isOpen)) onClose();
   }
 
   effect(() => {
-    const el = dialogEl;
-    const open = isOpen;
+    const el = dialogEl.value;
+    const open = read(isOpen);
     if (!el) return;
     if (open && !el.open) {
-      trigger = document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+      trigger =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
       el.showModal();
       const firstField = el.querySelector<HTMLElement>(
         "input, textarea, select",
@@ -105,10 +107,10 @@ export component Modal(&{
   });
 
   <dialog
-    class={`modal ${wide ? "modal-wide" : ""}`}
+    class={`modal ${read(wide) ? "modal-wide" : ""}`}
     tabindex={-1}
     ref={(el: HTMLDialogElement | null) => {
-      dialogEl = el;
+      dialogEl.value = el;
     }}
     aria-labelledby={titleId}
     onKeyDown={handleKeyDown}
@@ -118,22 +120,20 @@ export component Modal(&{
   >
     <div class="modal-header">
       <h2 class="modal-title" id={titleId}>
-        {title}
+        {read(title)}
       </h2>
       <button
         class="btn btn-ghost btn-icon modal-close"
         type="button"
         aria-label={t("a11y.close")}
         onClick={requestClose}
-        disabled={busy}
+        disabled={read(busy)}
       >
         "✕"
       </button>
     </div>
-    if (isOpen) {
-      <div class="modal-body">
-        {children}
-      </div>
+    @if (read(isOpen)) {
+      <div class="modal-body">{children}</div>
     }
   </dialog>
 }

@@ -1,5 +1,6 @@
 import type { IssuedTicket, Share, TicketStatus } from "../api-contracts.mts";
 import { t, tf } from "../i18n/index.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
 
 function maxUsesOf(ticket: IssuedTicket): number | null {
   for (const constraint of ticket.constraints) {
@@ -75,18 +76,18 @@ function groupTicketsByShare(tickets: IssuedTicket[]): {
   return groups;
 }
 
-export component TicketsTab(&{
+export function TicketsTab({
   issuedTickets,
   ticketsError,
   onRevokeTicket,
   shares,
 }: {
-  issuedTickets: IssuedTicket[];
-  ticketsError: string | null;
+  issuedTickets: Reactive<IssuedTicket[]>;
+  ticketsError: Reactive<string | null>;
   onRevokeTicket: (id: string) => void;
-  shares: Share[];
-}) {
-  const sharesById = new Map(shares.map((share) => [share.id, share]));
+  shares: Reactive<Share[]>;
+}) @{
+  const sharesById = new Map(read(shares).map((share) => [share.id, share]));
 
   function shareName(shareId: string): string {
     const s = sharesById.get(shareId);
@@ -94,16 +95,16 @@ export component TicketsTab(&{
   }
 
   // Invites group under their folder in first-appearance order.
-  const groups = groupTicketsByShare(issuedTickets);
+  const groups = groupTicketsByShare(read(issuedTickets));
 
   <div class="panel p-5 space-y-4">
     <h2 class="text-lg font-semibold text-(--color-text-heading)">
       {t("links.title")}
     </h2>
-    if (ticketsError) {
-      <p class="text-sm text-rose-700">{ticketsError}</p>
+    @if (read(ticketsError)) {
+      <p class="text-sm text-rose-700">{read(ticketsError)}</p>
     }
-    if (issuedTickets.length === 0) {
+    @if (read(issuedTickets).length === 0) {
       <div class="empty-state space-y-2">
         <p class="text-base font-semibold text-(--color-text-heading)">
           {t("links.emptyTitle")}
@@ -112,21 +113,17 @@ export component TicketsTab(&{
           {tf("links.emptyBody", { invite: t("folder.invite") })}
         </p>
       </div>
-    } else {
+    } @else {
       <div class="space-y-4">
-        for (const group of groups; key group.shareId) {
+        @for (const group of groups; key group.shareId) {
           <section class="space-y-2">
-            <h3
-              class="text-sm font-semibold text-(--color-text-heading) truncate"
-            >
+            <h3 class="text-sm font-semibold text-(--color-text-heading) truncate">
               {shareName(group.shareId)}
             </h3>
-            for (const ticket of group.tickets; key ticket.id) {
+            @for (const ticket of group.tickets; key ticket.id) {
               <div class="ticket-row">
                 <div class="min-w-0">
-                  <p
-                    class="flex items-center gap-2 text-sm font-medium text-(--color-text-heading)"
-                  >
+                  <p class="flex items-center gap-2 text-sm font-medium text-(--color-text-heading)">
                     <span>
                       {ticket.mode === "Read"
                         ? t("links.viewOnlyLink")
@@ -145,9 +142,7 @@ export component TicketsTab(&{
                       ticket,
                     )}`}
                   </p>
-                  <p
-                    class="text-xs font-mono text-(--color-text-muted) mono-truncate"
-                  >
+                  <p class="text-xs font-mono text-(--color-text-muted) mono-truncate">
                     {ticket.ticket.slice(0, 16) + "…"}
                   </p>
                 </div>

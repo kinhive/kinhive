@@ -1,3 +1,5 @@
+import { read, type Reactive } from "../utils/reactive.mts";
+
 /**
  * Per-space directional trust toggles for a single peer (Story 18).
  *
@@ -17,19 +19,19 @@ export type SpaceTrustValues = {
   canSyncFrom: boolean;
 };
 
-export component SpaceTrustControls(&{
+export function SpaceTrustControls({
   caps,
   disabled,
   onUpdate,
 }: {
-  caps: SpaceTrustValues;
-  disabled?: boolean;
+  caps: Reactive<SpaceTrustValues>;
+  disabled?: Reactive<boolean>;
   onUpdate: (next: SpaceTrustValues) => void;
-}) {
+}) @{
   function toggle(key: keyof SpaceTrustValues) {
     return (e: Event) => {
       const checked = (e.target as HTMLInputElement).checked;
-      onUpdate({ ...caps, [key]: checked });
+      onUpdate({ ...read(caps), [key]: checked });
     };
   }
 
@@ -41,8 +43,8 @@ export component SpaceTrustControls(&{
       <input
         type="checkbox"
         class="accent-(--color-accent)"
-        checked={caps.canDiscover}
-        {disabled}
+        checked={read(caps).canDiscover}
+        disabled={read(disabled)}
         onInput={toggle("canDiscover")}
       />
       <span>"Discoverable"</span>
@@ -51,8 +53,8 @@ export component SpaceTrustControls(&{
       <input
         type="checkbox"
         class="accent-(--color-accent)"
-        checked={caps.canSyncFrom}
-        {disabled}
+        checked={read(caps).canSyncFrom}
+        disabled={read(disabled)}
         onInput={toggle("canSyncFrom")}
       />
       <span>"Sync from us"</span>

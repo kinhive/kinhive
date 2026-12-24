@@ -47,6 +47,9 @@ pub struct SpaceInvite {
     /// issuer's stored `link_expires_at` is the only one the claim gate reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_expires_at: Option<String>,
+    /// The Space's engine: `v2` for an owned v2 Space, absent for v1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
 }
 
 /// Prefix for invite strings to distinguish from raw DocTickets.
@@ -87,6 +90,7 @@ mod tests {
             entitlement_id: "ent-789".to_string(),
             edge_capability: crate::domain::edge_reducer::EdgeCapability::Write,
             link_expires_at: None,
+            engine: None,
             source_nodes: vec![
                 InviteSource {
                     node_id: "node_aaa".to_string(),
@@ -151,6 +155,7 @@ mod tests {
             entitlement_id: "e1".to_string(),
             edge_capability: crate::domain::edge_reducer::EdgeCapability::Read,
             link_expires_at: None,
+            engine: None,
             source_nodes: vec![InviteSource {
                 node_id: "n1".to_string(),
                 relay_url: None,

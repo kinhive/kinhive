@@ -25,7 +25,7 @@ For the deployment and operations runbooks see `10-deployment.md`, `11-synology-
 ### Prerequisites
 
 - Node.js 26 (`.nvmrc`)
-- pnpm 12.16.1 (`packageManager` in `package.json`)
+- pnpm 12.30.1 (`packageManager` in `package.json`)
 - Rust stable (`rust-toolchain.toml`)
 - Docker, only for compose-based multi-peer testing
 

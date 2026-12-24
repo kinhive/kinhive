@@ -1,25 +1,26 @@
 ---
-description: "Use when working on Ripple frontend files (.tsrx), Express proxy code, web tests, or UI behavior in packages/web. Covers &[] reactive destructuring, server proxy constraints, and frontend test expectations."
+description: "Use when working on Ripple frontend files (.tsrx), Express proxy code, web tests, or UI behavior in packages/web. Covers tracked values, reactive props, server proxy constraints, and frontend test expectations."
 name: "Web Guidelines"
 applyTo: "packages/web/**"
 ---
 
 # Web Guidelines
 
-## Ripple Reactivity (v0.3.42 / TSRX)
+## Ripple Reactivity (v0.6 / TSRX 0.7)
 
 - Files use `.tsrx` extension (not `.ripple`).
-- Component state uses lazy destructuring: `let &[x] = track<T>(value)`, then read/write `x` directly.
-- Component props use lazy destructuring: `export component Foo(&{ a, b }: { a: T; b: U })`.
-- Hook return values use lazy destructuring at call site: `const &{ x, y } = useHook()`.
-- Hooks themselves return plain tracked objects (no `.value` at call site).
+- Components are functions with a TSRX statement body: `export function Foo({ a }: Props) @{ ... }`; use `@if` / `@for` for template control flow.
+- Component state uses `track`: `const x = track<T>(value)`, then read and write `x.value`. Derived values use `track(() => ...)` and are read through `.value`.
+- Component props are plain objects evaluated once. A prop that must follow a change is passed as a `Tracked` or `Derived` handle: type it `Reactive<T>` (`packages/web/src/client/utils/reactive.mts`) and read it with `read(prop)` in markup, effects and handlers. Static call sites and tests can keep passing plain values.
+- Pass a live handle to a child (`prop={prop}`) or a derived for an expression (`prop={track(() => expr)}`); do not pass a snapshot when the child must update. Inside keyed `@for` loops, pass per-item props as deriveds (`track(() => item.field)`).
+- Hook return values keep getter accessors (`get x() { return x.value; }`). Wrap a hook field in `track(() => hook.x)` when passing it as a reactive child prop, or read the getter directly inside a reactive scope.
 - Use React-style camelCase events: `onClick`, `onChange`, `onInput` (not `onclick`).
 
 ### Compiler Pitfalls
 
 - **Text on own line is dropped**: A double-quoted text literal on its own line inside a tag is silently dropped. Always inline text with a parent tag or use an expression.
 - **Mixed text+expression fails**: `"text"{expr}` syntax is not supported. Use template literals: ``{`text${expr}`}``.
-- **Hooks must return getters**: For `&{}` destructuring consumers to work, hooks must return objects with getter accessors (`get x() { return x.value; }`), not plain values.
+- **Live props need handles**: A child reading a plain prop snapshot never updates; declare the prop `Reactive<T>` and pass a `Tracked`/`Derived` or wrap the expression in `track(...)`.
 - **Vite plugin import**: Use `import { ripple } from "@ripple-ts/vite-plugin"` (named export, NOT default).
 - **Import extensions**: `.tsrx` files importing from TypeScript use `.mts` extension in the import path.
 - Text children use double-quoted strings: `"Hello"` (not `{'Hello'}`).

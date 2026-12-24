@@ -1,15 +1,16 @@
 import type { NodeInfo } from "../api-contracts.mts";
 import { t } from "../i18n/index.mts";
 import { ThemeToggle } from "./ThemeToggle.tsrx";
+import { read, type Reactive } from "../utils/reactive.mts";
 
 type Props = {
-  isNavOpen: boolean;
+  isNavOpen: Reactive<boolean>;
   onToggleNav: () => void;
   onShare: () => void;
   onJoin: () => void;
-  actionsDisabled?: boolean;
+  actionsDisabled?: Reactive<boolean>;
   menuButtonRef: (el: HTMLButtonElement | null) => void;
-  nodeInfo?: NodeInfo | null;
+  nodeInfo?: Reactive<NodeInfo | null>;
 };
 
 /** `version (short-sha)` — the stamp a tester reads off a screenshot. */
@@ -21,7 +22,7 @@ export function formatBuildStamp(nodeInfo: NodeInfo | null): string | null {
   return `${version} (${commit.slice(0, 7)})`;
 }
 
-export component AppHeader(&{
+export function AppHeader({
   isNavOpen,
   onToggleNav,
   onShare,
@@ -29,8 +30,8 @@ export component AppHeader(&{
   actionsDisabled,
   menuButtonRef,
   nodeInfo,
-}: Props) {
-  const stamp = formatBuildStamp(nodeInfo ?? null);
+}: Props) @{
+  const stamp = formatBuildStamp(read(nodeInfo) ?? null);
 
   <header class="app-header px-5 md:px-8">
     <div class="max-w-350 mx-auto flex items-center justify-between gap-4">
@@ -39,7 +40,7 @@ export component AppHeader(&{
           type="button"
           class="btn btn-ghost btn-icon lg:hidden"
           aria-label={t("app.menu")}
-          aria-expanded={isNavOpen ? "true" : "false"}
+          aria-expanded={read(isNavOpen) ? "true" : "false"}
           aria-controls="app-nav"
           ref={menuButtonRef}
           onClick={onToggleNav}
@@ -50,7 +51,7 @@ export component AppHeader(&{
           <h1 class="text-2xl font-semibold text-(--color-text-heading)">
             {t("app.title")}
           </h1>
-          if (stamp) {
+          @if (stamp) {
             <p
               data-testid="build-stamp"
               class="text-xs text-(--color-text-muted) truncate"
@@ -66,14 +67,14 @@ export component AppHeader(&{
           <button
             class="action-secondary"
             onClick={onShare}
-            disabled={actionsDisabled}
+            disabled={read(actionsDisabled)}
           >
             {t("action.shareFolder")}
           </button>
           <button
             class="action-primary"
             onClick={onJoin}
-            disabled={actionsDisabled}
+            disabled={read(actionsDisabled)}
           >
             {t("action.addFromLink")}
           </button>

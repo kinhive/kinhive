@@ -178,6 +178,10 @@ pub async fn create_app_from_endpoint(
     let blobs_dir = data_dir.join("blobs");
     let mut blob_options = iroh_blobs::store::fs::options::Options::new(&blobs_dir);
     blob_options.gc = Some(blob_reclaim.gc_config());
+    // An aborted import (for example the sequencer aborting a source that
+    // changed mid-seal) leaves its partial temp file behind: iroh-blobs
+    // returns the error without removing it.
+    sweep_blob_temp(&blob_options.path.temp_path);
     let fs_store = FsStore::load_with_opts(blobs_dir.join("blobs.db"), blob_options).await?;
     let blobs_store: BlobsStore = fs_store.into();
 
@@ -205,6 +209,12 @@ pub async fn create_app_from_endpoint(
     );
     let policy_engine = Arc::new(TicketPolicyEngine::new().map_err(|e| anyhow::anyhow!(e))?);
     let ticket_seq_start = ticket_store.next_seq().await.unwrap_or(1);
+    let space_v2 = crate::services::space_v2::SpaceV2Service::load(
+        ticket_store.clone(),
+        &data_dir,
+        config.space_v2_create,
+    )
+    .await?;
 
     // Attach grant store for defence-in-depth checking in Strict mode.
     // Setting unconditionally is safe: Open mode never consults the store.
@@ -237,7 +247,10 @@ pub async fn create_app_from_endpoint(
                 }
             }
         }
-        space_issuing.store(issuing, std::sync::atomic::Ordering::SeqCst);
+        space_issuing.store(
+            issuing || space_v2.owns_any_space(),
+            std::sync::atomic::Ordering::SeqCst,
+        );
     }
     let (space_shadow, space_shadow_handle) = crate::space_shadow::SpaceShadow::start();
 
@@ -254,7 +267,9 @@ pub async fn create_app_from_endpoint(
             docs: docs_api.clone(),
             device: endpoint.secret_key().clone(),
             locks: grant_locks.clone(),
-        }),
+            space_v2: Some(space_v2.clone()),
+        })
+        .with_space_v2(space_v2.clone()),
     );
     // Create blob-level authorization handler.
     let blob_share_index = blob_auth::BlobShareIndex::new();
@@ -266,6 +281,7 @@ pub async fn create_app_from_endpoint(
             shadow: space_shadow.clone(),
             deny: deny_snapshot.clone(),
         },
+        Some(space_v2.clone()),
     );
 
     let content_providers = ContentProviderRegistry::new();
@@ -292,7 +308,8 @@ pub async fn create_app_from_endpoint(
                     endpoint.secret_key().clone(),
                     grant_locks.clone(),
                     space_issuing.clone(),
-                ),
+                )
+                .with_space_v2(space_v2.clone()),
             ),
         )
         .accept(
@@ -354,6 +371,7 @@ pub async fn create_app_from_endpoint(
         grant_locks,
         space_issuing,
         space_shadow,
+        space_v2,
     });
     blob_reclaim.attach(&state);
 
@@ -396,6 +414,9 @@ pub async fn create_app_from_endpoint(
         indexed_hashes,
         "blob share index rebuilt from doc manifests"
     );
+    crate::services::space_v2::SpaceV2Service::rebuild_owner_runtime(&state, &removed_share_ids)
+        .await?;
+    crate::services::space_v2::SpaceV2Service::restore_owner_watchers(&state);
 
     // Restore background sync workers. Write-capable spaces go through
     // start_bidirectional_sync so read-sync waits for the watcher baseline scan.
@@ -410,6 +431,11 @@ pub async fn create_app_from_endpoint(
     if let Ok(configs) = state.mirror_state.list_read_mirror_configs().await {
         for cfg in configs {
             if removed_share_ids.contains(&cfg.share_id) {
+                continue;
+            }
+            if state.space_v2.is_v2(&cfg.share_id) {
+                // A joined v2 Space has no docs namespace: the v2 sync loop
+                // owns it, the v1 mirror loop would only record a doc error.
                 continue;
             }
             match crate::domain::space::SpaceId::from_str(&cfg.share_id) {
@@ -459,6 +485,12 @@ pub async fn create_app_from_endpoint(
     // The holder renews each window at its two-thirds point.
     let window_renewal_handle = crate::protocol::space::start_window_renewal_loop(state.clone());
 
+    // Joined owned v2 Spaces poll heads on the mirror-loop cadence.
+    let v2_sync_handle = crate::services::space_v2::holder::start_holder_sync_loop(state.clone());
+    // Scheduled epoch rotation ships disabled unless an interval is configured.
+    let v2_rotation_handle =
+        crate::services::space_v2::SpaceV2Service::start_rotation_loop(state.clone());
+
     let app = routes::build_router(state.clone());
 
     let admin_token: Arc<str> = Arc::from(admin_token::load_or_create_admin_token(&data_dir)?);
@@ -478,6 +510,8 @@ pub async fn create_app_from_endpoint(
             blob_reclaim_stall_handle,
             window_renewal_handle,
             space_shadow_handle,
+            v2_sync_handle,
+            v2_rotation_handle,
         },
         state,
     ))
@@ -538,9 +572,40 @@ pub(crate) async fn shutdown_signal() -> std::io::Result<()> {
     }
 }
 
+/// Removes leftover temp files from the blob store's temp directory.
+fn sweep_blob_temp(temp_path: &Path) {
+    let Ok(entries) = std::fs::read_dir(temp_path) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_file() || file_type.is_symlink() {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{load_or_create_secret_key, parse_bind_port, parse_stats_port, stats_bind_hosts};
+
+    /// Leftover blob-store temp files (a failed import) are swept at startup.
+    #[test]
+    fn sweep_blob_temp_removes_leftover_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let temp = dir.path().join("blobs").join("temp");
+        std::fs::create_dir_all(&temp).unwrap();
+        std::fs::write(temp.join("leftover.temp"), b"partial").unwrap();
+        std::fs::create_dir_all(temp.join("keep-dir")).unwrap();
+
+        super::sweep_blob_temp(&temp);
+        super::sweep_blob_temp(&dir.path().join("blobs").join("missing"));
+
+        assert!(!temp.join("leftover.temp").exists());
+        assert!(temp.join("keep-dir").exists());
+    }
 
     /// The control-plane listeners default to dual-stack loopback.
     /// Spec: specs/operator-auth.md § "Network Binding" [OPAUTH-007]

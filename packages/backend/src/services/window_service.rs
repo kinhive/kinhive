@@ -164,6 +164,7 @@ pub async fn space_signing_key(docs: &DocsApi, share_id: &str) -> Result<Option<
 fn rights_for(capability: &str) -> WindowRights {
     match capability {
         "Write" | "write" => WindowRights::fetch_read_write(),
+        "Fetch" | "fetch" => WindowRights::fetch(),
         _ => WindowRights::fetch_read(),
     }
 }
@@ -276,6 +277,36 @@ pub async fn ensure_cycle_zero(
     Ok(Some(shot))
 }
 
+/// Issues the cycle-0 window of a grant with the Space signing key given —
+/// the v2 Spaces path, whose `K` is stored in the key store, not a docs
+/// namespace.
+pub async fn ensure_cycle_zero_with_key(
+    ctx: &IssuerContext<'_>,
+    locks: &GrantLocks,
+    grant: &GrantRecord,
+    key: SecretKey,
+    now: u64,
+) -> Result<Option<OwnedWindow>> {
+    let lock = locks.acquire(&grant.grant_id);
+    let _guard = lock.lock().await;
+    let Some(mut record) = ctx.store.materialize_grant(&grant.grant_id).await? else {
+        return Ok(None);
+    };
+    if record.state.is_closed() {
+        return Ok(None);
+    }
+    let lines = record.state.line_ids();
+    if let Some(line_id) = lines.first()
+        && let Some(existing) = record.state.window_at(line_id, 0)
+    {
+        return Ok(Some(existing.clone()));
+    }
+    let Some(shot) = mint_first_with_key(ctx, &mut record, now, key).await? else {
+        return Ok(None);
+    };
+    Ok(Some(shot))
+}
+
 async fn mint_first(
     ctx: &IssuerContext<'_>,
     record: &mut GrantRecord,
@@ -284,6 +315,15 @@ async fn mint_first(
     let Some(key) = space_signing_key(ctx.docs, &record.state.share_id).await? else {
         return Ok(None);
     };
+    mint_first_with_key(ctx, record, now, key).await
+}
+
+async fn mint_first_with_key(
+    ctx: &IssuerContext<'_>,
+    record: &mut GrantRecord,
+    now: u64,
+    key: SecretKey,
+) -> Result<Option<OwnedWindow>> {
     let space = crate::domain::space::SpaceId::from_str(&record.state.share_id)
         .map_err(|_| anyhow!("invalid share id"))?;
     let mut events = Vec::new();
@@ -341,6 +381,28 @@ pub async fn renew(
     presented: &OwnedWindow,
     now: u64,
 ) -> Result<Option<Vec<OwnedWindow>>> {
+    renew_inner(ctx, locks, presented, None, now).await
+}
+
+/// Renews the line of the presented window with the Space signing key given —
+/// the v2 Spaces path.
+pub async fn renew_with_key(
+    ctx: &IssuerContext<'_>,
+    locks: &GrantLocks,
+    presented: &OwnedWindow,
+    key: SecretKey,
+    now: u64,
+) -> Result<Option<Vec<OwnedWindow>>> {
+    renew_inner(ctx, locks, presented, Some(key), now).await
+}
+
+async fn renew_inner(
+    ctx: &IssuerContext<'_>,
+    locks: &GrantLocks,
+    presented: &OwnedWindow,
+    key_override: Option<SecretKey>,
+    now: u64,
+) -> Result<Option<Vec<OwnedWindow>>> {
     let grant_id = grant_id_hex(&presented.body().grant_id);
     let lock = locks.acquire(&grant_id);
     let _guard = lock.lock().await;
@@ -362,10 +424,11 @@ pub async fn renew(
     if now >= body.expiry {
         return Ok(None);
     }
-    if space_signing_key(ctx.docs, &record.state.share_id)
-        .await?
-        .is_none()
-    {
+    let key = match key_override {
+        Some(key) => Some(key),
+        None => space_signing_key(ctx.docs, &record.state.share_id).await?,
+    };
+    if key.is_none() {
         return Ok(None);
     }
     let space = crate::domain::space::SpaceId::from_str(&record.state.share_id)

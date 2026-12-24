@@ -3,7 +3,7 @@
 	"private": true,
 	"license": "AGPL-3.0-only",
 	"type": "module",
-	"packageManager": "pnpm@12.16.1",
+	"packageManager": "pnpm@12.30.1",
 	"scripts": {
 		"build": "tsrx-tsc -p tsconfig.build.json --noEmit && vite build",
 		"dev": "node src/server.mts",
@@ -17,19 +17,19 @@
 		"test": "pnpm test:unit && pnpm test:integration && pnpm test:functional"
 	},
 	"dependencies": {
-		"@ripple-ts/vite-plugin": "0.3.65",
+		"@ripple-ts/vite-plugin": "0.6.1",
 		"@tanstack/query-core": "^5.108.7",
 		"dotenv": "^17.4.2",
-		"ripple": "0.3.65",
+		"ripple": "0.6.1",
 		"zod": "^4.6.6"
 	},
 	"devDependencies": {
-		"@storybook/html-vite": "^11.0.5",
+		"@storybook/html-vite": "^11.0.7",
 		"@tailwindcss/postcss": "^4.3.5",
 		"autoprefixer": "^10.7.1",
 		"happy-dom": "^21.0.4",
 		"postcss": "^8.5.35",
-		"storybook": "^10.6.3",
+		"storybook": "^11.0.7",
 		"tailwindcss": "^4.3.5",
 		"vite": "^8.4.3",
 		"vitest": "^5.1.2"

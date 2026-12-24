@@ -1,6 +1,8 @@
 import type { SharePeer } from "../api-contracts.mts";
 import { t } from "../i18n/index.mts";
 import { shortPeerId } from "../utils/formatters.mts";
+import { read, type Reactive } from "../utils/reactive.mts";
+import { track } from "ripple";
 import {
   SpaceTrustControls,
   type SpaceTrustValues,
@@ -23,7 +25,12 @@ function peerHash(peerId: string): number {
 }
 
 function peerInitials(peerId: string): string {
-  return peerId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "P";
+  return (
+    peerId
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .slice(0, 2)
+      .toUpperCase() || "P"
+  );
 }
 
 /** The name the operator gave the device, or its short id when unnamed. */
@@ -68,7 +75,7 @@ function syncLabel(value: string): string {
   }
 }
 
-export component SharePeerList(&{
+export function SharePeerList({
   peers,
   onRevoke,
   onCapabilityChange,
@@ -76,30 +83,26 @@ export component SharePeerList(&{
   onTrustChange,
   trustBusyPeerId,
 }: {
-  peers: SharePeer[];
+  peers: Reactive<SharePeer[]>;
   /** Omitted by read-only hosts (the network view), which render no revoke control. */
   onRevoke?: (peerId: string) => void;
   onCapabilityChange?: (peerId: string, capability: "Read" | "Write") => void;
   /** Outgoing trust caps that *we* have granted each peer for this space. */
-  trustCapsByPeer?: Record<string, SpaceTrustValues>;
+  trustCapsByPeer?: Reactive<Record<string, SpaceTrustValues>>;
   /** Persist a per-peer trust grant change for this space. */
   onTrustChange?: (peerId: string, next: SpaceTrustValues) => void;
   /** Peer with an in-flight trust mutation; controls disabled while equal. */
-  trustBusyPeerId?: string | null;
-}) {
+  trustBusyPeerId?: Reactive<string | null>;
+}) @{
   <div>
     <div>
       <div class="text-(--color-text-secondary) mb-1 font-semibold">
         {t("nav.people")}
       </div>
-      <p class="text-xs text-(--color-text-muted) mb-3">
-        {t("peers.manage")}
-      </p>
+      <p class="text-xs text-(--color-text-muted) mb-3">{t("peers.manage")}</p>
     </div>
-    <div
-      class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-2"
-    >
-      if (peers.length === 0) {
+    <div class="bg-(--color-modal-inset) border border-(--color-modal-divider) rounded-xl p-4 space-y-2">
+      @if (read(peers).length === 0) {
         <div class="empty-state space-y-2">
           <p class="text-base font-semibold text-(--color-text-heading)">
             {t("peers.emptyTitle")}
@@ -108,24 +111,19 @@ export component SharePeerList(&{
             {t("peers.emptyBody")}
           </p>
         </div>
-      } else {
-        for (const peer of peers; key peer.peerId) {
-          <div
-            class="flex flex-col md:flex-row md:items-center justify-between gap-3 border border-(--color-border) rounded-lg p-3 bg-(--color-row-bg)"
-          >
+      } @else {
+        @for (const peer of read(peers); key peer.peerId) {
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border border-(--color-border) rounded-lg p-3 bg-(--color-row-bg)">
             <div class="flex items-center gap-3 min-w-0">
               <div
-                class={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold border border-(--color-border) shrink-0 ${AVATAR_CLASSES[peerHash(
-                  peer.peerId,
-                ) %
-                  AVATAR_CLASSES.length]}`}
+                class={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold border border-(--color-border) shrink-0 ${
+                  AVATAR_CLASSES[peerHash(peer.peerId) % AVATAR_CLASSES.length]
+                }`}
               >
                 {peerInitials(peer.peerId)}
               </div>
               <div class="min-w-0">
-                <p
-                  class="text-sm font-semibold text-(--color-text-heading) truncate"
-                >
+                <p class="text-sm font-semibold text-(--color-text-heading) truncate">
                   {peerTitle(peer)}
                 </p>
                 <p class="text-xs text-(--color-text-secondary)">
@@ -140,26 +138,31 @@ export component SharePeerList(&{
                     peer.transferDirection,
                   )}`}
                 </p>
-                if (onTrustChange) {
+                @if (onTrustChange) {
                   <SpaceTrustControls
-                    caps={trustCapsByPeer?.[peer.peerId] ??
-                      {
-                        canDiscover: false,
-                        canSyncFrom: false,
-                      }}
-                    disabled={trustBusyPeerId === peer.peerId}
-                    onUpdate={(next) => onTrustChange(peer.peerId, next)}
+                    caps={track(
+                      () =>
+                        read(trustCapsByPeer)?.[peer.peerId] ?? {
+                          canDiscover: false,
+                          canSyncFrom: false,
+                        },
+                    )}
+                    disabled={track(
+                      () => read(trustBusyPeerId) === peer.peerId,
+                    )}
+                    onUpdate={(next) => onTrustChange?.(peer.peerId, next)}
                   />
                 }
               </div>
             </div>
             <div class="flex items-center gap-2 md:shrink-0">
-              if (onCapabilityChange) {
+              @if (onCapabilityChange) {
                 <select
                   class="px-2 py-1.5 rounded-lg border border-(--color-border-input) bg-(--color-surface-muted) text-(--color-text-primary) text-xs"
                   value={peer.capability}
                   onInput={(e: Event) => {
-                    const next = (e.target as HTMLSelectElement).value as "Read" | "Write";
+                    const next = (e.target as HTMLSelectElement).value as
+                      "Read" | "Write";
                     onCapabilityChange(peer.peerId, next);
                   }}
                 >
@@ -167,7 +170,7 @@ export component SharePeerList(&{
                   <option value="Write">{t("access.edit")}</option>
                 </select>
               }
-              if (onRevoke) {
+              @if (onRevoke) {
                 <button
                   class="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border border-(--color-danger-border) bg-(--color-danger-bg) text-(--color-danger) hover:opacity-90 text-xs font-semibold transition"
                   onClick={() => onRevoke(peer.peerId)}
@@ -180,7 +183,7 @@ export component SharePeerList(&{
         }
       }
     </div>
-    if (onRevoke) {
+    @if (onRevoke) {
       <RevokeScopeNote />
     }
   </div>

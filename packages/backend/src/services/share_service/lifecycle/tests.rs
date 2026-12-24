@@ -1,5 +1,11 @@
 use super::*;
 
+/// A purge of a root whose names are all stored as they are.
+async fn purge_files(root: PathBuf, paths: Vec<String>) -> std::io::Result<()> {
+    let policy = LocalNamePolicy::detect(&root);
+    remove_materialized_files(root, paths, NameMapIndex::default(), policy).await
+}
+
 /// A mirrored path whose parent resolves through a directory symlink is
 /// skipped, so the delete can never land outside the mirror root. Real
 /// mirrored files are still removed.
@@ -14,7 +20,7 @@ async fn purge_skips_mirrored_paths_resolving_through_symlinked_dirs() -> std::i
     std::os::unix::fs::symlink(outside.path(), mirror.path().join("docs"))?;
     std::fs::write(mirror.path().join("real.txt"), b"mirrored")?;
 
-    remove_materialized_files(
+    purge_files(
         mirror.path().to_path_buf(),
         vec!["docs/victim.txt".into(), "real.txt".into()],
     )
@@ -46,7 +52,7 @@ async fn purge_skips_a_symlinked_mirrored_file() -> std::io::Result<()> {
         mirror.path().join("victim.txt"),
     )?;
 
-    remove_materialized_files(mirror.path().to_path_buf(), vec!["victim.txt".into()]).await?;
+    purge_files(mirror.path().to_path_buf(), vec!["victim.txt".into()]).await?;
 
     assert!(outside.path().join("victim.txt").exists());
     assert!(
@@ -72,7 +78,7 @@ async fn purge_deletes_files_prunes_dirs_and_removes_an_empty_root() -> std::io:
     std::fs::write(mirror.path().join("sub/deep/a.txt"), b"a")?;
     std::fs::write(mirror.path().join("top.txt"), b"t")?;
 
-    remove_materialized_files(
+    purge_files(
         mirror.path().to_path_buf(),
         vec!["sub/deep/a.txt".into(), "top.txt".into()],
     )
@@ -95,7 +101,7 @@ async fn purge_keeps_local_only_files_and_their_root() -> std::io::Result<()> {
     std::fs::write(mirror.path().join("mirrored.txt"), b"m")?;
     std::fs::write(mirror.path().join("mine.txt"), b"local")?;
 
-    remove_materialized_files(mirror.path().to_path_buf(), vec!["mirrored.txt".into()]).await?;
+    purge_files(mirror.path().to_path_buf(), vec!["mirrored.txt".into()]).await?;
 
     assert_eq!(std::fs::read(mirror.path().join("mine.txt"))?, b"local");
     Ok(())

@@ -383,6 +383,12 @@ async fn spawn_cluster_node(
     );
     let read_sync = Arc::new(kinhive_backend::sync::ReadSyncManager::new());
 
+    let space_v2 = kinhive_backend::services::space_v2::SpaceV2Service::load(
+        ticket_store.clone(),
+        data_dir.path(),
+        false,
+    )
+    .await?;
     let (blob_event_sender, blob_auth_handle) = kinhive_backend::blob_auth::create_blob_auth_sender(
         blob_share_index.clone(),
         ticket_store.clone(),
@@ -391,6 +397,7 @@ async fn spawn_cluster_node(
             shadow: kinhive_backend::space_shadow::SpaceShadow::start().0,
             deny: Arc::new(kinhive_backend::store::deny_snapshot::DenySnapshot::loaded_empty()),
         },
+        Some(space_v2.clone()),
     );
 
     let content_providers = ContentProviderRegistry::new();
@@ -449,6 +456,7 @@ async fn spawn_cluster_node(
         grant_locks: kinhive_backend::services::window_service::GrantLocks::default(),
         space_issuing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         space_shadow: kinhive_backend::space_shadow::SpaceShadow::start().0,
+        space_v2,
     });
 
     Ok(ClusterNode {

@@ -23,7 +23,7 @@ The repository ships a VS Code Dev Container under `.devcontainer/` with Node 26
 Prerequisites (details in `README.md` § Quick Start):
 
 - Node.js 26 (`.nvmrc`)
-- pnpm 12.16.1 (`package.json` `packageManager`)
+- pnpm 12.30.1 (`package.json` `packageManager`)
 - Rust stable (`rust-toolchain.toml`)
 - Docker only for the compose multi-peer tests
 

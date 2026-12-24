@@ -701,3 +701,238 @@ Archived: 2026-12-07
 - Why lightweight: test-only fixture repair for a schema regression — `NodeInfoResponse` gained a required `build` field with the diagnostics build stamp (#437, PR #468), and this fixture was the last `mockedPayload("nodeInfo", …)` payload without it. `mockedPayload` parses every fixture against `openapi.zod.mts`, so the drift threw inside the mock guard and the drawer scenario timed out before the app shell mounted. No runtime, API or specification behaviour changes.
 - Risk check: the `--grep "drawer opens and navigates while the app is still checking"` run goes from `1 failed / 1 skipped` (exit 1, `mock for /api/nodeInfo does not match the generated schema: build: Invalid input: expected object, received undefined`) to `1 passed / 1 skipped` (exit 0); the full `ui-smoke` suite reports 64 passed / 12 skipped / 0 failed (exit 0) against the baseline 63 passed / 12 skipped / 1 failed. The fixture value matches the `dev` sentinel the backend reports for a build compiled without `KINHIVE_BUILD_SHA` (`packages/backend/src/build_info.rs`), confirmed against a live node's `/api/nodeInfo`.
 - Follow-up: none — every other `mockedPayload` call site already carries the stamp.
+
+## 2026-11-14 — fix(watcher): re-baseline the Space on a directory event
+
+- Scope: `packages/backend/src/fs/notify_adapter.rs` (`FileChange::is_dir`, decided by stat'ing the path at flush time), `packages/backend/src/fs/watcher.rs` (a directory event runs `full_scan` instead of ingesting one path), `packages/backend/tests/api_shares.rs` (`a_directory_moved_in_with_contents_is_published`), `tests/e2e/test_search_ui.helpers.ts` (`waitForPublishedPath`), `tests/e2e/test_search_ui.spec.ts` and `tests/e2e/test_search_ui.compose.spec.ts` (the fixed `sleep(3_500)` replaced with a wait for the manifest row), `specs/watcher-behavior.md` (WATCH-011), this entry.
+- Why lightweight: root-cause bugfix with a measured transcript — the e2e test failed on `main` ([run 43556491744](https://github.com/kinhive/kinhive/actions/runs/43556491744)) waiting 45 s for a file the owner never published. No API, data format or authorization semantics change; the watcher keeps its existing contract and gains the subtree case it was silently dropping.
+- Risk check: the fix is scoped to the notify path's event loop and adds no new state. `is_dir` is read from the filesystem when the debounce window closes, so it is correct for a rename (which carries no "folder" kind) and `false` for a path that no longer exists. A directory event now costs one `full_scan` of the Space instead of one `ingest_single_path`; that is the same work the ignore-file branch already does, and a scan is what makes the subtree visible. Verified: `a_directory_moved_in_with_contents_is_published` fails on `main` (`condition not met within 10s`) and passes with the fix; `api_shares`, `notify_latency`, `polling_alias_scan`, `read_only_source`, `api_share_removal`, `mirror_reconciliation` — 38/38 pass; `cargo clippy --all-targets -D warnings` clean; `cargo fmt --check` and `prettier --check` clean; `eslint tests/e2e/` clean.
+- Follow-up: the polling fallback already converges on the same shape (`incremental_scan` re-reads a directory whose mtime changed), so no change was needed there. A directory event still costs a full tree walk; if a Space with a very large tree ever shows up in a profile, the next step is a subtree-scoped scan rather than the whole root.
+
+## 2026-11-15 — docs(deploy): correct the live direct-path measurement method and record the gate
+
+- Scope: `docs/10-deployment.md` § "Live direct-path gate", `specs/deployment-security.md` LIVEGATE-001, this entry.
+- Why lightweight: docs-only correction of a measurement procedure that was wrong for the shipped topology, plus recording the result of running it. No code, compose file, API or rendered-output byte changes.
+- Risk check: the old text told the operator to read the Iroh UDP counters without naming a chain. Measured on both deployed hosts: a per-source `ACCEPT` rule in `INPUT` reported `0 packets, 0 bytes` across a 250 MB direct transfer, because the published UDP port is DNATed in `nat/PREROUTING` and the traffic traverses `FORWARD`/`DOCKER-USER`. The same rules in `DOCKER-USER` reported the transfer. Following the old text on a healthy deployment would have read as relay-only and selected the host-networking fallback. The corrected text names the chain, states that one transfer only exercises the family the path uses, and gives the IPv4-forcing round. LIVEGATE-001 moves `Not met` → `Met` on the measured counters.
+- Follow-up: none. The story's own card records the counters; the issue moves `state:partial` → `state:implemented` with `verify:live`.
+
+## 2026-11-15 — chore(identity): drop the retired project name from live docs and templates
+
+- Scope: `.devcontainer/README.md` (the EACCES example and the manual `chown` recovery line), `infra/roles/kinhive/templates/env.j2` and `infra/roles/proxy/templates/Caddyfile.j2` (first-line `# Managed by Ansible (…)` header), this entry.
+- Why lightweight: text-only correction of a product name left behind by the rename. Four lines change and no code, compose file, spec, API or rendered-output byte changes: both templates render identically to `origin/main` apart from the header comment (verified by rendering the old and new source with the same context and diffing line by line).
+- Risk check: `git grep -in 'kinhive\|kinhive\|shinv1' -- .devcontainer/ infra/` exits 1 (no matches) and `prettier --check .devcontainer/README.md` exits 0. The devcontainer volumes are already `kinhive-*`, so `/workspaces/kinhive/...` is the path the example describes. Historical references stay untouched by design: `AGENTS.md` keeps the legacy name searchable, `kinhive-review-2026-10` is an external audit identifier, and the `spdd/` artifacts are dated citations.
+- Follow-up: none. The issue moves to `state:implemented` with `verify:tooling`; a Verify card owns `state:done`.
+
+## 2026-11-15 — docs(synology): rewrite the NAS runbook against the measured hardware
+
+- Scope: `docs/11-synology-deployment.md` (networking shape, data-volume discovery, docker invocation, registry-login prerequisite, `WEB_HOST` per shape, TLS postures, the non-root paragraph, the verification checklist, Route A vs Route B), this entry.
+- Why lightweight: docs-only rewrite of one guide from a recorded verification verdict. No code, Dockerfile, compose file, spec or API change; the runbook's claims are re-anchored to what the hardware was measured doing instead of what DSM was expected to do.
+- Risk check: the only executable artifacts touched are prose and a compose block a reader copies. `prettier --check` and `bash scripts/check-spec-links.sh` both exit 0; the two spec references the guide keeps (`specs/watcher-behavior.md` § "Read-Only Source Roots", `specs/operator-auth.md` § "Network Binding") resolve to real headings. Every command in the checklist was executed on the NAS while writing the guide. No infrastructure identifiers: the guide uses `<volume>`, `<nas>`, `<user>`, `<github-user>` placeholders and only compose-default ports.
+- Follow-up: the backend and web images still run as uid 0 (no `USER` in either Dockerfile); the guide states that as fact. Making the images non-root is a product change and stays out of this card. Route A (the `Container Manager` project UI) remains unverified on this box.
+
+## Compose-e2e rig test expects the per-peer init services
+
+### Scope
+
+`packages/web/src/deployment-topology.test.mts` — the `builds the dev flavor in the compose-e2e rig` case. It now expects the two `peer-*-data-init` services the compose rig gained, and asserts `target: runtime-dev` on the four services that build from a Dockerfile rather than on every block.
+
+### Why lightweight
+
+The test, not the behaviour, was wrong: `docker-compose.yml` grew a one-shot init service per peer to hand the volume to the non-root backend uid, and the unit suite has been red on `main` since that merge. No product logic, no API, no spec statement changes — CONTAINER-002 already says "all four services" build the dev flavor.
+
+### Risk check
+
+The guarantee is preserved rather than weakened: the four building services are enumerated explicitly, so a fifth service that builds without the dev target still fails the case, and the service list still pins the rig's shape.
+
+### Follow-up
+
+None. A future rig service that builds from a Dockerfile is added to the expected list.
+
+## 2026-11-16 — docs(specs) + feat(web): state the revocation boundary and pin it (#503)
+
+- Scope: `specs/authorization.md` (new § "Revocation Boundary" carrying AUTH-042, one cross-reference in § "Peer Revocation" and one in § "Per-Share Peer Revocation", Contents entry), `specs/invariants.md` (regenerated row), `packages/web/src/client/components/RevokeScopeNote.tsrx` (new) rendered from `SharePeerList`, `PeersTab` and `ShareTicketsPanel`, `en.mts` / `pl.mts` (`people.revokeScope`), `packages/backend/tests/revocation_transport.rs` (one new test).
+- Why lightweight: no product behaviour changes. AUTH-042 states what the shipped gates already do (`git diff origin/main -- packages/backend/src/protocol packages/backend/src/startup.rs` is empty; there is no trust event on any wire path and no denial channel to add), the UI change is one sentence beside an existing control, and the test pins the current outcome — a refused fetch recorded as `ContentFetchFailed` plus a surviving trust row on the revoked side — so a future change that silently makes revocation bilateral fails it. There is no new module, API shape or reconciliation logic to analyse, and the target-protocol answer is already decided in the issue.
+- Review follow-up: owner review on the AUTH-042 row noted that "never transmitted" is an implementation choice, not a prohibition; the statement and section now say so explicitly and a future notice channel is permitted as long as enforcement does not depend on it.
+- Risk check: `bash scripts/check-spec-links.sh` exits 0 (193 IDs, 0 findings, index green); `cargo nextest run --workspace --test-threads 2` passes (753 tests, the known `stalled_sync_round_does_not_wedge_a_joined_space` hang excluded); the web unit suite is green (410 tests, i18n parity included) and `pnpm build:web` exits 0.
+- Follow-up: none for this card. Inbound rate limiting is #504; the docs-sync admission gate named in AUTH-042 has no card yet.
+
+## Trust cache seed serializes the current `TrustState`
+
+### Scope
+
+`packages/backend/tests/common/sqlite_seed.rs` — `batch_insert_trust_state_cache` now builds the `trust_state_cache.state_json` value from the domain types and serializes it, instead of writing a hand-made `serde_json::json!` literal. No production code, API or spec changes.
+
+### Why lightweight
+
+The fixture, not the behaviour, was stale. #307 put a bundle id beside the capabilities on every cached trust edge (`HashMap<String, TrustCaps>` became `HashMap<String, TrustGrant>`), so the flat `{"can_discover": …}` literal stopped decoding and `list_discoverable` answered `failed to decode trust cache for trust:granter-000:…`. That made the `memory-budget` step red on `main` at `bbe070b`, in `memory_budget_trust_discoverable_many_grants`.
+
+### Risk check
+
+Stronger than before, not weaker: the seeded value is now type-checked against the cached shape, so the next change to `TrustState` breaks this fixture at compile time instead of as a decode error inside a query. What the row contains is unchanged — 50 rows × 200 grants, both capabilities true, no bundle id.
+
+### Follow-up
+
+None. `TrustState` is built with `..TrustState::empty()`, so a new field it grows is picked up as its default; a new field on `TrustGrant` without a serde default fails to compile here, which is the point.
+
+## 2026-11-18 — test(backend): verify atomic SQLite rollback on mid-batch event failure
+
+- Scope: `packages/backend/tests/event_store_rollback_tests.rs`, `spdd/review/waivers/2026-11-18-event-batch-rollback-test.md`
+- Why lightweight: adds integration test coverage for the existing SQLite transaction boundary in `SqliteTicketStore::append_events` and the post-commit projection refresh guard in `emit_strict` (Refs #168) without modifying any production code, schemas, or observable behavior.
+- Risk check: tests run strictly against temporary `SqliteTicketStore` databases in `tempfile::tempdir()` using SQLite `BEFORE INSERT ON events` triggers to inject mid-batch failures; no shared state or runtime code paths are altered.
+- Follow-up: none; production behavior and specifications remain unchanged.
+
+## 2026-11-18 — fix(backend): prevent ExpiresAfter overflow and escape Cedar entity IDs
+
+- Scope: `packages/backend/src/domain/ticket_policy/cedar.rs`, `packages/backend/src/services/invite_service.rs`, `packages/backend/src/store/projection_cache/mod.rs`
+- Why lightweight: Targeted bugfix and security hardening for unchecked `ExpiresAfter` duration arithmetic and unescaped Cedar policy entity ID interpolation; preserves all public wire schemas and function signatures.
+- Risk check: `TicketConstraint::ExpiresAfter { duration_secs: u64 }` JSON wire schema and `TicketPolicyEngine::generate_*` infallible `-> String` signatures are unchanged; `EntityId::escaped()` delegates directly to Cedar's own `str::escape_debug()` parser contract, and overflowing durations are rejected at invite creation with `400 Bad Request` while clamping/checking safely in policy generation and projection replay.
+- Follow-up: None; `POST /api/tickets/constraints` (`handlers/tickets.rs`) can optionally call `invite_service::validate_constraints` in a separate PR if early `400` rejection on constraint updates is desired.
+
+## 2026-11-18 — fix(backend): resolve hostnames and IPv6 in health-probe
+
+- Scope: `packages/backend/src/bin/health-probe.rs` (replace `addr.parse::<SocketAddr>().expect(...)` with `ToSocketAddrs` resolution, IPv6 bracket handling, bounded 2s total connect budget, clean exit `1` on invalid inputs or connection failure, and unit tests), `spdd/review/waivers/2026-11-18-health-probe-ipv6-hostname.md`.
+- Why lightweight: single-binary root-cause bugfix preventing a panic when `HEALTH_PROBE_HOST` is a hostname (for example `localhost` or a Compose service alias), an unbracketed IPv6 literal (for example `::1`), or an empty string, and rejecting invalid non-empty `BACKEND_STATS_PORT` values cleanly instead of falling back silently. No API, wire protocol, database schema, or `OPAUTH-001` TCP-only probing contract changes.
+- Risk check: preserves `HEALTH_PROBE_HOST` (default `127.0.0.1`), `BACKEND_STATS_PORT` (default `46815`), the 2s total connect budget within Docker's 3s healthcheck timeout, `std`-only binary dependencies, and the `0`/`1` exit contract; verified with `cargo fmt`, `cargo clippy`, and `health-probe` unit tests.
+- Follow-up: none.
+
+## 2026-11-18 — fix(web): rotate home sweep cursor over tail shares
+
+- Scope: `packages/web/src/client/home/homeSummaryStore.tsrx` (`nextSweepBatch`), `packages/web/src/client/home/homeSummaryStore.test.mts`.
+- Why lightweight: Root-cause bugfix in the home summary sweep scheduler. `nextSweepBatch` reserved `HOME_ROW_COUNT` (3) slots for rendered rows and swept at most 3 non-home shares per tick, yet advanced `sweepCursor` by `MAX_FOLDERS_PER_TICK` (6) across the full share list, permanently starving tail shares when `gcd(6, N) > 3` (such as `N = 12` or `N = 18`) and skewing rotation for other counts. Rotating and advancing `sweepCursor` strictly over the non-home tail (`ids.slice(HOME_ROW_COUNT)`) restores round-robin coverage with no API, schema, dependency, or spec changes.
+- Risk check: Full REASONS canvas is unnecessary; the change is confined to `nextSweepBatch` cursor arithmetic, preserves `HOME_ROW_COUNT` (3), `MAX_FOLDERS_PER_TICK` (6), and the `< 3 req/s` budget (`ATTN-005`), and restores complete folder sweep coverage (`ATTN-003`). Verified by unit tests across empty, `< 6`, multiples of 3 and 6 (`6, 9, 12, 18`), non-multiples (`7, 10, 13, 20`), and dynamic shrink/grow transitions.
+- Follow-up: None.
+
+## 2026-11-18 — fix(web): guard invalid expiry dates and maxUses in IssueTicketForm
+
+- Scope: `packages/web/src/client/components/IssueTicketForm.tsrx` (`parseTicketExpiry` helper, single `now` snapshot in `buildConstraints`, pre-submit expiry date and limited-mode `maxUses` integer/range `[2, 10000]` validation, input error clearing across all form fields, and `role="alert"` on the error banner) and `packages/web/src/client/components/__tests__/IssueTicketForm.test.mts` (17 unit and component DOM tests).
+- Why lightweight: targeted client-side input validation bugfix and missing unit test coverage (`RangeError` / `NaN` `durationSecs` on invalid expiry input, clamping of past deadlines to `1` second, and unguarded negative/fractional/out-of-range/non-finite `maxUses` values in `limited` reuse mode); no backend API, protocol, or living-spec contract changes.
+- Risk check: `parseTicketExpiry` validates trimmed input against `Number.isFinite(ms)`, 4-digit RFC 3339 year bounds (`0..9999`), and `ms > now`, and `handleIssueTicket` validates `Number.isInteger(maxUses) && maxUses >= 2 && maxUses <= 10000` in `limited` mode before `isBusy` transitions, sharing a single `Date.now()` snapshot with `buildConstraints`. Verified with `pnpm lint`, `pnpm format:check`, `pnpm --filter @kinhive/web exec tsrx-tsc -p tsconfig.json --noEmit`, `pnpm build:web`, and `pnpm test:frontend:unit` (17 tests in `IssueTicketForm.test.mts`).
+- Follow-up: none (if localized keys for invalid/past expiration or `maxUses` range errors are added to `packages/web/src/client/i18n/{en,pl}.mts` later, inline validation messages can switch to `t(...)`).
+
+## Propagate SQLite persistence errors in join_service
+
+### Scope
+
+`packages/backend/src/services/join_service.rs` (`setup_root_path` and `finalize_join`), unit tests in `packages/backend/src/services/join_service.rs`, and this waiver.
+
+### Why lightweight
+
+Clear-root-cause bugfix: `setup_root_path` logged and swallowed `upsert_read_mirror_root` failures before starting background read-sync, and `finalize_join` discarded `insert_joined` errors via `.ok()` before recording `ShareJoined` activity. No API schema, wire format, or living-spec invariant changes.
+
+### Risk check
+
+Both persistence calls now log via `tracing::error!` and return `AppError::internal(...)` before subsequent side effects (`start_read_sync_background` and `record_activity`), matching the existing `upsert_space_author` and `emit_one_strict` error propagation in the same file. Verified with `cargo fmt --all --check`, `cargo clippy --workspace --tests -- -D warnings`, `cargo nextest run --workspace --lib`, and relevant backend integration test targets.
+
+### Follow-up
+
+None.
+
+## 2026-11-18 — fix(perf): batch blob authorization and mirror state transactions
+
+- Scope: `packages/backend/src/blob_auth.rs`, `packages/backend/src/services/share_service/mirror_sync.rs`, `packages/backend/src/store/mirror_state/mod.rs`, `packages/backend/tests/blob_auth_security.rs`, `spdd/review/waivers/2026-11-18-perf-blob-auth-mirror-sync.md`
+- Why lightweight: Targeted SQLite and authorization performance/contention fixes (single peer-grant projection per `get_many` batch while preserving full-batch hash examination under `AUTH-021`, transactional batching of mirror-state updates and local-extra discovery, and 5s SQLite `busy_timeout`) with no observable API or behavioral contract changes.
+- Risk check: Existing authorization invariants (`AUTH-021`, fail-closed store errors, immediate revocation reflection) and mirror sync atomicity/conflict behavior are preserved and verified by unit tests plus integration suites.
+- Follow-up: None required.
+
+## 2026-11-18 — docs(specs): regenerate the invariant index for the new web-server tests
+
+- Scope: `specs/invariants.md`
+- Why lightweight: `specs/invariants.md` is generated by `scripts/check-invariants.mjs`, and it lists the tests bound to every invariant. The tests added in this branch cite `WEBPROXY-002`, `WEBPROXY-003`, `WEBPROXY-004` and `WEBPATH-001`, so the committed index no longer matched a regeneration and `pnpm check:spec-links` failed on the PR head. This commit is the generator's own output; no normative statement changes.
+- Risk check: `bash scripts/check-spec-links.sh` passes on the resulting tree, and the four changed rows differ only in their bound-test lists — no rule text, anchor or ID changes.
+- Follow-up: none.
+
+## 2026-11-18 — refactor(store): standardize best-effort event emission naming
+
+- Scope: `packages/backend/src/store/event_emitter.rs`, `packages/backend/src/services/share_service/sync_registration.rs`, `packages/backend/src/services/share_service/mirror_sync.rs`, 10 integration test files in `packages/backend/tests/` (`api_authorization.rs`, `api_entitlements.rs`, `api_grants.rs`, `api_tickets.rs`, `claim_security.rs`, `entitlement_tests.rs`, `invite_retention.rs`, `join_pipeline_tests.rs`, `projection_cache_tests.rs`, `ticket_store_tests.rs`), `packages/backend/README.md`, `spdd/review/waivers/2026-11-18-standardize-emit-best-effort.md`.
+- Why lightweight: mechanical rename (`emit`/`emit_one` -> `emit_best_effort`/`emit_one_best_effort`), rustdoc clarification of the silent-failure vs strict contract, and migration of test-seeding fixtures to `emit_strict` completing #167. No domain logic, HTTP API, persistence schema, or observable sync behavior changes; all three `SyncEvent` sites retain best-effort semantics.
+- Risk check: behavior-neutral rename and test fixture tightening; verified via `cargo fmt --all --check`, `cargo clippy --workspace --tests -- -D warnings`, `cargo nextest run --workspace --lib`, targeted backend integration suites, `prettier --check`, and `pnpm check:openapi:generated`.
+- Follow-up: maintainer review on whether `SyncEvent::ReadSyncStarted` (`sync_registration.rs`) and `SyncEvent::WatcherStarted` (`sync_registration.rs`) should remain `emit_one_best_effort` or move to `emit_one_strict` (#167).
+
+## 2026-11-18 — fix(trust): reject delimiter, whitespace, and control chars in trust IDs
+
+- Scope: `packages/backend/src/services/trust_service.rs` (reject `:`, whitespace, and control characters in `validate_grantee` and `validate_space_id` while preserving synthetic non-hex IDs and the `"*"` wildcard error contract; add `validate_bundle_id` rejecting whitespace/control chars while still allowing `:` for `"new-space:<space_id>"` bundles; validate `space_id` in `grant_new_space_defaults`; skip malformed cache keys in `list_discoverable`; add unit tests).
+- Why lightweight: Targeted input-validation bugfix preventing composite trust stream key delimiter collisions (`trust:{granter}:{grantee}`) and malformed identifiers. No new domain entities, persistence schema changes, or cross-module architectural changes are introduced, and existing API contracts (including synthetic non-hex IDs and `"new-space:<space_id>"` bundle IDs) remain unchanged.
+- Risk check: `cargo fmt --all --check` (0), `cargo clippy --workspace --tests -- -D warnings` (0), `cargo nextest run --workspace --lib` (303/303 passed, including 9 new `trust_service::tests`), `cargo nextest run --test api_trust` (16/16 passed), `cargo nextest run --test api_grants` (23/23 passed), `pnpm format:check` (0), and `bash scripts/hooks/secret-guard.sh --staged` (0).
+- Follow-up: None.
+
+## 2026-11-18 — fix(watcher): abort debounce task when ingest task exits
+
+- Scope: `packages/backend/src/fs/watcher.rs` (private `AbortOnDrop(tokio::task::AbortHandle)` guard moved into `ingest_handle`, `start_watcher_with_config` helper extracted for deterministic test configuration, plus `notify_debounce_handle_is_aborted_when_open_doc_fails` and `notify_debounce_handle_is_aborted_when_resolve_author_fails_and_allows_restart` unit tests), this entry.
+- Why lightweight: targeted root-cause bugfix preventing `debounce_handle` task leaks when `ingest_handle` exits early (e.g. `open_doc` or `resolve_author` failure) or unwinds. No API, protocol, persistence, or observable watcher behavior changes; the fix restores `WatcherManager::prune_finished`'s existing cleanup contract so dead watchers do not linger or block restarts.
+- Risk check: the change is isolated to `WatcherManager::start_watcher_with_config` in `packages/backend/src/fs/watcher.rs` and preserves `vec![debounce_handle, ingest_handle]` in `self.watchers`. Dropping `AbortOnDrop` on any exit of `ingest_handle` calls `AbortHandle::abort()` (idempotent if `stop_watcher`/`stop_all` already aborted it), dropping the `notify` watcher and closing the channel promptly without altering debouncing or polling behavior. Verified: `cargo fmt --all --check` clean; `cargo clippy --workspace --tests -- -D warnings` clean; `cargo test -p kinhive-backend --lib fs::watcher::tests` 6/6 pass; `cargo nextest run --workspace --lib` 307/307 pass; `cargo nextest run -p kinhive-backend --test notify_latency --test polling_alias_scan --test read_only_source --test space_removal_restart --test api_share_purge --test api_share_removal --test api_share_removal_reclaims --test mirror_free` 39/39 pass.
+- Follow-up: None.
+
+## 2026-11-18 — fix(web): handle 404 sync progress, 401 diagnostics auth, and deferred blob revocation
+
+- Scope: `packages/web/src/client/api-rest.mts`, `packages/web/src/client/api-rest.test.mts`, `packages/web/src/client/utils/diagnosticsExport.mts`, `packages/web/src/client/utils/diagnosticsExport.test.mts`
+- Why lightweight: targeted root-cause bugfixes in the web REST client and diagnostics download helper (`getShareSyncProgress` returning `null` on HTTP `404` instead of throwing, `fetchDiagnosticsBundle` invoking `handleUnauthorized` on HTTP `401`, and `saveBlob` deferring `URL.revokeObjectURL`), paired with unit tests
+- Risk check: `requestNullable` is scoped exclusively to `getShareSyncProgress` so non-nullable endpoints continue rejecting `404` and `WEBCLIENT-001` validation continues rejecting HTTP `200` `null`; `handleUnauthorized` reuses the existing `adminToken.mts` auth gate without reload loops; `saveBlob` defers URL revocation by `OBJECT_URL_REVOKE_DELAY_MS` (`60_000` ms)
+- Follow-up: none
+
+# 2026-11-18 — fix(web): web-server-error-and-abort-handling
+
+- Scope: packages/web/src/server.test.mts
+- Why lightweight: Root-cause bugfix for timing race in web server test.
+- Risk check: Test-only change to address a timing race; no production code behavior change.
+- Follow-up: None required.
+
+## 2026-11-18 — fix(web): harden static file errors, proxy aborts, headers, and MIME types
+
+- Scope: `packages/web/src/server.mts`, `packages/web/src/server.test.mts`
+- Why lightweight: targeted root-cause error-handling, abort-lifecycle, header-forwarding, and MIME-map fixes within the existing `packages/web/src/server.mts` HTTP server and `/api` proxy (guarded `fs.statSync`/`fs.readFileSync` with `realpathSync` containment for `index.html`, `createReadStream` error/close handling, `req.on("close")` settlement for aborted request bodies, upstream proxying over `node:http`/`node:https` with explicit socket destruction on downstream `res.on("close")` or timeout, `node:zlib` response decompression with compressed `content-encoding`/`content-length` header stripping, `expect` and hop-by-hop header filtering without auto-following redirects, multi-value `set-cookie` forwarding, and expanded static MIME types).
+- Risk check: confined to `packages/web/src/server.mts` and its integration test suite with no new modules, API endpoints, or spec changes; preserves `WEBHOST-001`, `WEBPROXY-001` through `WEBPROXY-004`, `WEBPATH-001` (`404` on unknown routes/directories), and `DELEGAUTH-001` verbatim request header forwarding.
+- Follow-up: none — verified with integration and unit tests in `packages/web/src/server.test.mts`.
+
+# Lightweight Waiver Entry
+
+## 2026-11-19 — docs(structure): repair stale repo tree and theme claims in docs/05
+
+- Scope: `docs/05-project-structure-and-guidelines.md` only. No code or spec contract changes.
+- Why lightweight: doc correction. The repository-structure block still showed `test_search_ui.spec.ts` at the repo root (the spec lives under `tests/e2e/` since the Playwright suite moved there) and `reconciler.rs` as a file (now the `reconciler/` module directory). The Theme System section described a `localStorage` key `theme-mode` (the code uses `theme`), a `utils/theme.mts` utility that does not exist (the logic lives in `components/ThemeToggle.tsrx`), a light-only default (the code falls back to `prefers-color-scheme`), and `bg-[var(--color-…)]` syntax (components use the Tailwind v4 `bg-(--color-…)` form). Each line was re-pointed at the current code.
+- Risk check: prose-only edit in a guidance document; every corrected claim was verified against the current tree and source before writing (`ls` of `packages/backend/src/reconciler/`, `tests/e2e/`, `packages/web/src/client/components/ThemeToggle.tsrx`, `utils/__tests__/theme.test.mts`). `pnpm lint` / `pnpm format:check` unaffected.
+- Follow-up: none.
+
+## 2026-11-19 — fix(backend): saturate extreme env-derived config arithmetic
+
+- Scope: `packages/backend/src/config.rs` (apply-batch MiB→byte multiply), `packages/backend/src/services/compaction.rs` (idle/interval/event-threshold comparisons, extracted pure `compaction_due`), `packages/backend/src/services/invite_retention.rs` (retention cutoff), plus their unit tests.
+- Why lightweight: bugfix — saturating conversions replace three spots where an operator-set env value panics (`multiply with overflow`, `TimeDelta::days out of bounds`) or wraps a `u64` threshold negative, which would compact on every idle tick. No spec, API, or behavior change inside documented ranges.
+- Risk check: `cargo fmt --all --check`, `cargo clippy --workspace --tests -- -D warnings`, `pnpm lint`, `pnpm format:check` clean; `pnpm test:backend:fast` 337/337 pass. New tests panic on main and pass on the branch.
+- Follow-up: `start_compaction_loop`'s tick period (`compaction_idle_threshold_secs`) is left as-is — a huge value just means the loop effectively never wakes, matching what the operator asked for.
+- Review: per PR feedback, `from_env` emits one `tracing::warn` per env override beyond its representable range (`warn_unrepresentable`), so a saturated clamp is visible at startup instead of silent. `INVITE_LINK_RETENTION_DAYS` warns when `now - retention_days` underflows chrono's range (the real clamp point), not only when `days` overflows; the new tests carry `Spec:` bindings to the `from_env` convention (IROH-002).
+
+## 2026-11-19 — docs(spdd): re-pad the invariant-layers analysis tables
+
+- Scope: `spdd/analysis/GGQPA-XXX-20261118-[Analysis]-invariant-layers-and-idea-base.md`
+- Why lightweight: formatting fix with a mechanical root cause — the file's markdown tables were authored with padding borrowed from a wider neighbour cell, so `pnpm format:check` (prettier) rewrote every table on `main` since #527 merged
+- Risk check: the diff is table padding plus the delimiter dash runs; `git diff -w` leaves only those five delimiter lines, and no cell text, prose, or diagram body changes, so the rendered document is identical
+- Follow-up: none
+
+## 2026-11-19 — fix(web): clamp formatBytes unit index and cover PiB
+
+- Scope: `packages/web/src/client/utils/formatters.mts`, `packages/web/src/client/utils/formatters.test.mts`, `specs/web-infrastructure.md`, `spdd/review/waivers/2026-11-19-formatbytes-unit-table-bounds.md`.
+- Why lightweight: root-cause bugfix in a pure display helper. `Math.floor(Math.log(bytes)/Math.log(1024))` produced an out-of-range index for inputs >= 1 PiB, fractional byte counts and non-positive/NaN input, rendering "1.00 undefined"/"NaN undefined" in `SelectionTreePanel` sizes; `Infinity` additionally clamped to `PiB` and rendered "Infinity PiB". The fix guards non-finite and non-positive input, adds `PiB` to the unit table and clamps the index. No API, schema or behavior contract changes.
+- Risk check: behavior change is confined to previously-broken renders; verified via `pnpm lint`, `pnpm format:check`, `cargo fmt --all --check`, `cargo clippy --workspace --tests -- -D warnings`, and `pnpm test:frontend:unit` (7 formatter tests pass, including new regression cases).
+- Follow-up: none.
+
+# Lightweight Waiver Entry
+
+## 2026-11-19 — docs(idea): write-area invariants and the grant-lapse correction
+
+- Scope: `idea/write.md` (new), `idea/README.md`, `spdd/analysis/GGQPA-XXX-20261118-[Analysis]-invariant-layers-and-idea-base.md`, `spdd/analysis/GGQPA-XXX-202610300057-[Analysis]-iroh-stack-consolidation.md`. No code, no `specs/` contract changes, no new normative IDs.
+- Why lightweight: docs only. Delivers roadmap step (b) of the idea layer — the write-area idea file, drafted for owner review — and pays the debt the same analysis recorded against it: R8 § 6.5.14 / P-CAP-15 still described a lapsed grant as deleting what the holder mirrored, while owner review #527 decided a lapse ends the permission but leaves the synced copy, freeing that storage being the holder's own decision. Every passage repeating the old consequence is aligned the same way; the § 10.16 and § 11.2 records keep their verbatim text with the correction marked beside them.
+- Risk check: prose-only edits. The idea file carries no citations, and every statement either traces to an O-id in the #527 analysis § 2.1 or is marked `derived — needs owner confirmation` inline; nothing derived is promoted. `pnpm check:spec-links` unaffected — no `specs/` change and no new `§` reference: `idea/` is outside the gate's scanned roots and `spdd/` findings are advisory-only. `prettier` verified by inspection (the README table was re-padded to the new column width).
+- Follow-up: owner review promotes or adjusts the derived statements (the § 6 Q2 answer of the #527 analysis).
+
+## 2026-11-19 — chore(deps): upgrade the iroh family to 1.5.0 (#547)
+
+- Scope: `packages/backend/Cargo.toml` (runtime requirement at line 17 and the `test-utils` dev-dependency at line 58), `packages/protocol/Cargo.toml` (line 10), `Cargo.lock`.
+- Why lightweight: dependency bump with no new business logic — `iroh` 1.5.0 is semver-compatible with every API the workspace calls (`presets::N0`, the endpoint builder and hooks, `RemoteInfo`/`TransportAddrUsage`, `DocTicket`, `FsStore`, `BlobsProtocol`), so the deliverable is the manifest bump, the regenerated lock and proof that nothing else moved. It carries the 1.4.2 security fixes (relay close/DoS handling, WebSocket ping floods, invalid relay URL silencing the endpoint, relay disconnecting a third-party client) and keeps the workspace on the branch n0 still patches.
+- Risk check: `Cargo.lock` moves only the iroh family and its transport dependencies — `iroh`, `iroh-base`, `iroh-dns`, `iroh-relay` to 1.5.0, `noq`/`noq-proto`/`noq-udp` to 1.5.0, `netwatch`/`portmapper` 0.19.3 → 0.20.2 (required by `iroh 1.5.0`; neither type appears in iroh's public API), plus their transitive updates (`igd-next`, `netdev`, `netlink-proto`, `tokio-rustls-acme` under `iroh-relay`). The satellites stay pinned by `iroh-docs 0.101.0`: `iroh-blobs` 0.103.1, `iroh-docs` 0.101.0, `iroh-gossip` 0.101.0. No `.rs` file changes, so no ALPN, ticket, wire or data-layout change; the OpenAPI document is byte-identical.
+- Follow-up: adopting stream affinity (`SendStream::set_affinity`, `paths.wait_closed`/`wait_any`) is a separate design change and stays out of scope, as does the self-hosted relay (Story 96).
+
+## 2026-11-19 — docs(backend): state the enforced watcher-config bounds
+
+- Scope: `packages/backend/src/fs/watcher_config.rs` (field and struct doc comments only).
+- Why lightweight: doc-only correction — no code, spec or test change. The field docs advertised "range X–Y" per env var, but `from_env()` enforces only safety floors plus the parallelism and scan-timeout caps, and `tests/e2e_sync.rs`/`polling_alias_scan.rs` deliberately override below the documented minima (`WATCHER_POLL_MIN_SECS=1`; `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR=64`, which clamps to the 4 KiB floor), so the bands were restated as recommended ranges.
+- Risk check: comment text only; `cargo fmt`/`clippy` re-verified and the pinned unit tests still describe the code. The `linux_nice_level` comment states only what the `setpriority` call site does: the kernel clamps to −20..19 and a negative value fails without `CAP_SYS_NICE` (logged warning). `specs/watcher-behavior.md` WATCH-005's "clamp to the nearest documented bound" wording predates the floor-only enforcement and is left for a spec-side change.
+- Follow-up: amend WATCH-005 to match floor enforcement, or implement band clamping (would require updating e2e overrides) — a decision beyond this docs fix.

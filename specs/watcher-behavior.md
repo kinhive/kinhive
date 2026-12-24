@@ -66,6 +66,24 @@ Per-Space policy: a share root may carry a `.kinhiveignore` file in gitignore sy
 
 - **WATCH-006 (MUST).** Removing a Space stops its watcher and the removal completes cleanly while the watcher is active. Enforcing test: `packages/backend/tests/api_share_removal.rs::remove_share_with_active_watcher_handles_gracefully`. The Start and Restore bullets are UNBOUND (no test asserts the creation-time start or the startup restore). <!-- invariant: WATCH-006 -->
 
+## § Owned Spaces (v2)
+
+<!-- Informed by: spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md -->
+
+An owned v2 Space has no document to write into, so its watcher publishes whole snapshots: it uses the same event source, debounce and polling fallback as above, and every wake-up scans the root and hands the result to the sequencer, which signs at most one head (SYNC-020). A file is read again only when its length or modification time moved since the head that named it.
+
+- **WATCH-013 (MUST).** Every change under the root of an owned v2 Space reaches a signed head without a restart, and changes made while the node was down reach one after it starts. The publish rules are those of § "Ignore Patterns" and the reserved local-only names of DOC-KEY-012. A scan that finds nothing new signs nothing. <!-- invariant: WATCH-013 -->
+  - Bound test: `packages/backend/tests/space_v2.rs::a_change_under_an_owned_v2_root_signs_a_head`.
+  - Bound test: `packages/backend/tests/space_v2.rs::an_owned_v2_root_publishes_through_the_ignore_and_reserved_name_rules`.
+  - Bound test: `packages/backend/tests/space_v2.rs::an_owned_v2_watcher_resumes_after_restart`.
+- **WATCH-014 (MUST).** An empty root publishes deletions only when it is the directory the running watcher has already seen with content; otherwise — an unmounted disk, a replaced directory — the pass fails, publishes nothing and is retried. A missing root is never created by the watcher. <!-- invariant: WATCH-014 -->
+  - Bound test: `packages/backend/tests/space_v2.rs::an_emptied_mount_point_publishes_no_deletions`.
+  - Bound test: `packages/backend/tests/space_v2.rs::deleting_the_last_file_of_a_watched_root_is_published`.
+- **WATCH-015 (MUST).** A file or directory the watcher cannot read keeps its published entries and does not hold back the rest of the snapshot; the watcher rescans on the polling backoff until it can read it. <!-- invariant: WATCH-015 -->
+  - Bound test: `packages/backend/tests/space_v2.rs::an_unreadable_path_keeps_its_published_entry`.
+
+Hashing and sealing run before the head-signing lock is taken, so a revocation never waits for a large file.
+
 ## § Mount Validation
 
 <!-- Informed by: docs/05-project-structure-and-guidelines.md, specs/ui-components.md -->

@@ -10,7 +10,7 @@ function getStoredTheme(): Theme {
   } catch {}
   if (
     typeof window !== "undefined" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches
+    window.matchMedia("(prefers-color-scheme: dark)").matches
   ) {
     return "dark";
   }
@@ -24,22 +24,24 @@ function applyTheme(theme: Theme) {
   } catch {}
 }
 
-export component ThemeToggle() {
-  let &[theme] = track<Theme>(getStoredTheme());
-  applyTheme(theme);
+export function ThemeToggle() @{
+  const theme = track<Theme>(getStoredTheme());
+  applyTheme(theme.value);
 
   function toggle() {
-    theme = theme === "light" ? "dark" : "light";
-    applyTheme(theme);
+    theme.value = theme.value === "light" ? "dark" : "light";
+    applyTheme(theme.value);
   }
 
   <button
     class="theme-toggle"
     onClick={toggle}
-    aria-label={theme === "light" ? t("theme.toDark") : t("theme.toLight")}
-    title={theme === "light" ? t("theme.toDark") : t("theme.toLight")}
+    aria-label={
+      theme.value === "light" ? t("theme.toDark") : t("theme.toLight")
+    }
+    title={theme.value === "light" ? t("theme.toDark") : t("theme.toLight")}
   >
-    if (theme === "light") {
+    @if (theme.value === "light") {
       <svg
         xmlns="http://www.w3.org/2000/svg"
         width="16"
@@ -54,7 +56,7 @@ export component ThemeToggle() {
         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
       </svg>
     }
-    if (theme === "dark") {
+    @if (theme.value === "dark") {
       <svg
         xmlns="http://www.w3.org/2000/svg"
         width="16"

@@ -1,6 +1,6 @@
 //! Space creation and removal, including storage release and materialized-file cleanup.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -12,8 +12,9 @@ use crate::activity::ActivityEventKind;
 use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
 use crate::store::event_emitter::sync_event;
-use crate::store::event_emitter::ticket_event;
-use crate::sync::safe_root::{ContainmentError, LocalRelPath, SafeRoot};
+use crate::store::event_emitter::{self, ticket_event};
+use crate::sync::safe_root::{ContainmentError, SafeRoot};
+use crate::sync::{LocalNamePolicy, NameMapIndex, SafeRelativePath, resolve_wire_path};
 use crate::ticket_policy::TicketStatus;
 
 #[cfg(test)]
@@ -40,6 +41,10 @@ pub async fn create_share(
     if let Some(ref path) = root_path {
         validate_root_path(PathBuf::from(path).as_path(), RootPathPurpose::ShareSource)
             .map_err(|err| AppError::bad_request(format!("invalid rootPath: {err}")))?;
+    }
+
+    if state.space_v2.creation_enabled() {
+        return create_v2_share(state, name, root_path).await;
     }
 
     let doc = state
@@ -139,6 +144,10 @@ pub async fn remove_share(
 ) -> Result<(), AppError> {
     let share_id = crate::domain::space::SpaceId::from_str(share_id_str)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
+
+    if state.space_v2.is_v2(share_id_str) {
+        return remove_v2_share(state, share_id, share_id_str, purge).await;
+    }
 
     // Verify the share exists. `Doc` has no `Drop` impl, so this open registers
     // a handle that only `close_all_doc_handles` releases — the storage release
@@ -272,6 +281,214 @@ pub async fn remove_share(
     Ok(())
 }
 
+/// Creates an owned v2 Space: no `iroh-docs` namespace exists for it.
+async fn create_v2_share(
+    state: Arc<AppState>,
+    name: String,
+    root_path: Option<String>,
+) -> Result<CreatedShare, AppError> {
+    if let Some(root) = root_path.as_deref()
+        && !Path::new(root).is_dir()
+    {
+        tokio::fs::create_dir_all(root)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to create the space root: {e}")))?;
+    }
+    let created =
+        crate::services::space_v2::SpaceV2Service::create_space(&state, &name, root_path.clone())
+            .await
+            .map_err(|e| AppError::internal(format!("failed to create v2 space: {e}")))?;
+    let space_id = crate::domain::space::SpaceId::from_bytes(created.space_id.to_bytes());
+
+    // Creation signs an empty genesis snapshot; the watcher publishes the
+    // root's files as the next head and every later change after it.
+    if let Some(root) = root_path.as_deref() {
+        crate::services::space_v2::SpaceV2Service::start_owner_watcher(
+            &state,
+            &space_id.to_string(),
+            Path::new(root),
+        )
+        .await;
+    }
+
+    state
+        .record_activity(
+            ActivityEventKind::ShareCreated,
+            format!("Created share {space_id}"),
+            Some(space_id.to_string()),
+            None,
+            None,
+        )
+        .await;
+    let auto_granted_peers =
+        crate::services::trust_service::grant_new_space_defaults(&state, &space_id.to_string())
+            .await?;
+    Ok(CreatedShare {
+        id: space_id,
+        name,
+        created_at: created.created_at,
+        root_path,
+        auto_granted_peers,
+    })
+}
+
+/// Removes an owned v2 Space: its grants are revoked in one batch, its
+/// holders' state is dropped and `purge` destroys every key (crypto-shredding).
+async fn remove_v2_share(
+    state: &Arc<AppState>,
+    share_id: crate::domain::space::SpaceId,
+    share_id_str: &str,
+    purge: bool,
+) -> Result<(), AppError> {
+    let revoked_ticket_ids: Vec<String> = state
+        .ticket_store
+        .list_projected_issued_tickets()
+        .await
+        .map_err(|e| AppError::internal(format!("ticket projection failed: {e}")))?
+        .into_iter()
+        .filter(|ticket| {
+            ticket.share_id == share_id_str
+                && matches!(ticket.status, TicketStatus::Pending | TicketStatus::Claimed)
+        })
+        .map(|ticket| ticket.id)
+        .collect();
+    let share_grants = state
+        .ticket_store
+        .projected_peer_grants_for_share(share_id_str)
+        .await
+        .map_err(|e| AppError::internal(format!("peer grant projection failed: {e}")))?;
+    let mut whitelist_revoked_peers = std::collections::BTreeSet::new();
+    for grant in &share_grants {
+        let remaining = state
+            .ticket_store
+            .projected_peer_grants_for_node(&grant.node_id)
+            .await
+            .map_err(|e| AppError::internal(format!("peer grant lookup failed: {e}")))?;
+        if !remaining
+            .iter()
+            .any(|existing| existing.share_id != share_id_str)
+        {
+            whitelist_revoked_peers.insert(grant.node_id.clone());
+        }
+    }
+    let mut events = vec![
+        event_emitter::sync_event(
+            share_id_str,
+            SyncEvent::WatcherStopped {
+                share_id: share_id_str.to_owned(),
+            },
+        ),
+        event_emitter::sync_event(
+            share_id_str,
+            SyncEvent::AllStopped {
+                share_id: share_id_str.to_owned(),
+            },
+        ),
+    ];
+    for ticket_id in &revoked_ticket_ids {
+        events.push(event_emitter::ticket_event(
+            ticket_id,
+            crate::domain::ticket_reducer::TicketEvent::Revoked,
+        ));
+    }
+    let removal = crate::services::revocation_service::GrantRemoval {
+        grants: share_grants
+            .iter()
+            .map(|grant| crate::services::revocation_service::RevokedGrant {
+                node_id: grant.node_id.clone(),
+                share_id: grant.share_id.clone(),
+            })
+            .collect(),
+        stopped_shares: [share_id_str.to_owned()].into(),
+        fully_revoked_peers: std::collections::BTreeSet::new(),
+        whitelist_lost_peers: whitelist_revoked_peers,
+    };
+    crate::services::revocation_service::revoke_grants(state, &removal, events).await?;
+    // Stopped before the hashes are captured; the lock is free only once the
+    // aborted pass let go of it, so no head can appear after this point.
+    state.watchers.stop_watcher(&share_id).await;
+    drop(state.space_v2.lock_sequencer(share_id_str).await);
+    let was_owner = state.space_v2.is_owner(share_id_str);
+    // Capture every hash the Space references and stage it for reclaim, then
+    // drop the service entry so the live set no longer protects it (SPACE-009).
+    let mut reclaim: Vec<[u8; 32]> = Vec::new();
+    if let Some(space) = state.space_v2.space(share_id_str) {
+        for set in space.runtime.page_sets.values() {
+            reclaim.extend(set.content_refs.iter().copied());
+            for page in &set.pages {
+                reclaim.push(page.hash);
+            }
+        }
+        for head in space
+            .state
+            .heads
+            .iter()
+            .chain(space.runtime.held_head.iter())
+        {
+            reclaim.push(head.body().root);
+        }
+        for (_epoch, blob_hex) in &space.state.envelope_sets {
+            if let Ok(bytes) = hex::decode(blob_hex)
+                && bytes.len() == 32
+            {
+                let mut hash = [0u8; 32];
+                hash.copy_from_slice(&bytes);
+                reclaim.push(hash);
+            }
+        }
+        for entry in space.runtime.entries.values() {
+            for reference in entry.live_refs() {
+                reclaim.push(reference.hash);
+            }
+        }
+    }
+    reclaim.sort();
+    reclaim.dedup();
+    if !reclaim.is_empty() {
+        state
+            .space_v2
+            .stage_release(state, share_id_str, &reclaim)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to stage v2 reclaim: {e}")))?;
+    }
+    if purge {
+        if !was_owner {
+            remove_materialized_mirror(state, share_id_str).await?;
+        }
+        state
+            .space_v2
+            .purge(share_id_str)
+            .await
+            .map_err(|e| AppError::internal(format!("failed to purge v2 space: {e}")))?;
+    }
+    state.space_v2.forget(share_id_str);
+    state.blob_share_index.deregister_share(share_id_str).await;
+    state.content_providers.remove_space(share_id_str).await;
+    state
+        .mirror_state
+        .purge_share(share_id_str)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to release share storage: {e}")))?;
+    state
+        .ticket_store
+        .delete_joined_for_share(share_id_str)
+        .await
+        .map_err(|e| AppError::internal(format!("failed to release share storage: {e}")))?;
+    state
+        .record_activity(
+            ActivityEventKind::ShareRemoved,
+            format!(
+                "{} share {share_id_str}",
+                if purge { "Purged" } else { "Removed" }
+            ),
+            Some(share_id_str.to_owned()),
+            None,
+            None,
+        )
+        .await;
+    Ok(())
+}
+
 /// Deletes the files a joined Space materialized. Only `purge` reaches this:
 /// an owned Space's source directory is never touched (SPACE-006), and a
 /// removal without `purge` leaves the user's files alone (SPACE-005).
@@ -309,7 +526,19 @@ async fn remove_materialized_mirror(state: &AppState, share_id_str: &str) -> Res
         .await
         .map_err(|e| internal("list mirrored entries", &e))?;
     let relative_paths: Vec<String> = mirrored.into_iter().map(|e| e.relative_path).collect();
-    remove_materialized_files(PathBuf::from(root), relative_paths)
+    let root = PathBuf::from(root);
+    if !root.exists() {
+        return Ok(());
+    }
+    let names = state
+        .mirror_state
+        .list_name_map(share_id_str)
+        .await
+        .map_err(|e| internal("load the name map", &e))?;
+    let policy = state
+        .mirror_state
+        .local_name_policy_for_root(share_id_str, &root);
+    remove_materialized_files(root, relative_paths, NameMapIndex::from_rows(names), policy)
         .await
         .map_err(|e| internal("remove materialized directory", &e))?;
     Ok(())
@@ -382,6 +611,8 @@ async fn close_all_doc_handles(
 async fn remove_materialized_files(
     root: PathBuf,
     relative_paths: Vec<String>,
+    mut names: NameMapIndex,
+    policy: LocalNamePolicy,
 ) -> std::io::Result<()> {
     tokio::task::spawn_blocking(move || {
         if !root.is_absolute() {
@@ -392,16 +623,22 @@ async fn remove_materialized_files(
         }
         let root = SafeRoot::new(&root)?;
         let mut dirs = Vec::new();
-        for rel in relative_paths {
-            let Ok(rel) = LocalRelPath::parse(
-                rel.split('/')
-                    .filter(|segment| !segment.is_empty())
-                    .map(|segment| segment.as_bytes().to_vec())
-                    .collect(),
-            ) else {
+        for path in relative_paths {
+            let Ok(wire) = SafeRelativePath::parse(path.as_bytes()) else {
                 continue;
             };
-            match root.remove_file(&rel) {
+            // The file sits under its recorded local name: the plain wire name
+            // may belong to another file on a case-insensitive root.
+            let resolved =
+                resolve_wire_path(&policy, &mut names, &wire, |parent| root.list_dir(parent));
+            let (local, removed) = match resolved {
+                Ok(resolved) => {
+                    let removed = root.remove_file(&resolved.local);
+                    (Some(resolved.local), removed)
+                }
+                Err(err) => (None, Err(err)),
+            };
+            match removed {
                 Ok(()) => {}
                 Err(ContainmentError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(err)
@@ -410,13 +647,16 @@ async fn remove_materialized_files(
                 {
                     tracing::warn!(
                         root = %root.canonical().display(),
-                        path = %rel.as_pathbuf().display(),
+                        path,
                         error = %err,
                         "purge skipped a mirrored path that resolves through a symlink"
                     );
                 }
                 Err(err) => return Err(containment_io(err)),
             }
+            let Some(rel) = local else {
+                continue;
+            };
             let mut parent = rel.parent();
             while let Some(dir) = parent {
                 parent = dir.parent();

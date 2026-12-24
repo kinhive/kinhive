@@ -1,0 +1,12 @@
+# Code scanning noise filter. The Rust suite flags constant nonces in tests and
+# assertion messages that format test values; neither is shipped code. The
+# integration-test trees are ignored, and rust/hard-coded-cryptographic-value —
+# whose findings on this repo were all test fixtures or a placeholder filled
+# before use — is excluded. Every other default query still runs.
+paths-ignore:
+  - packages/backend/tests/**
+  - packages/protocol/tests/**
+
+query-filters:
+  - exclude:
+      id: rust/hard-coded-cryptographic-value

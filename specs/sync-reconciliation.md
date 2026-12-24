@@ -133,12 +133,37 @@ Freeing is a **local disk decision**, not a right: it changes nothing about what
 - **SYNC-017 (MUST).** `POST /api/shareFreePath` with `{shareId, relativePath}` removes the mirrored file from the read-mirror root, leaves the Space's blob store untouched, and marks the row `Freed`. The response states the bytes actually freed and whether this node still stores the content, worded as a per-node consequence of serving being off by default — a read mirror serves no content unless it activates serving, so the retained blob is a local fetch cache and a possession proof, never a guarantee to other peers. The endpoint **refuses a write-capable share** with one error naming why: the watcher on such a share watches the same root, and its full scan treats "tracked but not on disk" as removed, so freeing there would publish a tombstone and delete the path for the owner and every member. `WatcherManager::has_watcher` is the check, not the presence of a read-mirror root, which `start_bidirectional_sync` persists too. Freeing a path that is not mirrored, or whose file is already gone, succeeds idempotently and records no conflict; freeing one path never touches another path that shares its content hash. <!-- invariant: SYNC-017 -->
 - **SYNC-018 (MUST).** A freed path is not re-materialized by a sync cycle: the reconciler emits no `Create` for a `Freed` row, because `Create` is what a selection change uses to materialize an `Available` row and reusing that kind would make the next cycle undo the free. An owner version published while the path is freed refreshes the row's content hash and revision (a metadata-only `MarkFreed` action) so a later restore materializes the current version; a path the owner stops sharing is forgotten rather than deleted, exactly like an `Available` row. The path stays in the manifest: `GET /api/shares/{id}/selection` counts it as selected, and `GET /api/shares/{id}/freed` lists it with its content hash and revision, so a selection tree can tell "freed" from "never selected". Restoring is explicit — `POST /api/shareRestorePath` flips the row back to `Mirrored` and materializes the document's current version, and that restore performs no network fetch while the blob is still in this node's store. <!-- invariant: SYNC-018 -->
   - Bound tests: `packages/backend/tests/mirror_free.rs` (`freeing_a_path_leaves_the_blob_in_the_store`, `a_freed_path_is_not_replanned`, `restoring_a_freed_path_fetches_nothing`, `freeing_a_missing_path_is_idempotent`, `freeing_a_path_on_a_write_share_is_refused`, `freeing_a_path_does_not_touch_a_sibling_with_the_same_hash`, `a_freed_path_stays_in_the_selection`, `the_free_response_does_not_promise_a_protocol_guarantee`), `reconciler::plan::tests` (`a_freed_path_is_not_replanned`), `services::mirror_free::tests` (`the_free_note_states_the_disk_result_and_the_local_cache`, `human_bytes_scales_to_the_unit_that_reads_best`).
+- **SYNC-024 (MUST).** SYNC-018 holds for an owned v2 Space too: a freed path stays freed across heads, also when it is freed during a pass, until it is restored from the held snapshot; a restore never replaces a local file at the path. SYNC-017's retained store copy applies to v1 Spaces only; for an owned v2 Space, serving off releases the store copy after a verified destination write (SYNC-023), so a restore may fetch again. Bound tests: `serving_off_releases_the_store_copy_after_verified_write`, `a_freed_v2_path_stays_freed_until_restored`, `a_path_freed_during_a_pass_stays_freed`, `restoring_a_v2_path_refuses_to_overwrite_a_local_file`. <!-- invariant: SYNC-024 -->
 
 ## § Zero-Byte File Handling
 
 <!-- Informed by: spdd/analysis/01-content-sharing-design.md, [User-story-8] -->
 
 iroh-blobs rejects truly empty blobs. The watcher stores a 1-byte null sentinel (`\x00`) in the `file:` doc key instead. The companion `meta:file:` entry carries the truthful file size. The reader writes an empty file when the meta size is 0.
+
+## § Manifest Log
+
+<!-- Informed by: spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md -->
+
+**SYNC-020 (MUST).** The owner's node signs one head per change of an owned v2 Space; a holder accepts the highest valid `(term, seq)` and halts a Space's sync on equivocation. Bound tests: `holder_accepts_the_highest_term_then_seq`, `equivocating_heads_halt_the_space`. <!-- invariant: SYNC-020 -->
+
+**SYNC-021 (MUST).** History retention: every head and every page set reachable from a retained head are kept by the sequencer until an owner compaction or purge; nothing expires automatically. Bound tests: `compaction_keeps_every_head_and_drops_old_page_sets`, `tombstone_keeps_the_removed_version_reference`. <!-- invariant: SYNC-021 -->
+
+**SYNC-022 (MUST).** A v2 holder reconciles from the decrypted snapshot diff, through the same reconciler and apply step as a v1 mirror: the selection (SYNC-012, SYNC-015) and the name policy (DOC-KEY-008 to DOC-KEY-011) apply to decrypted paths, and a changed selection file re-plans the held head. A local-only file in the way of a selected path is refused before the content is fetched. The sync status names the sampled peers and their `(term, seq)`. Bound tests: `v2_reconciler_input_is_the_decrypted_diff`, `the_selection_narrows_what_a_v2_holder_fetches`, `a_blocked_v2_path_is_refused_before_its_content_is_fetched`, `v2_paths_go_through_the_name_policy_and_the_name_map`, `sync_status_reports_sampled_heads`. <!-- invariant: SYNC-022 -->
+
+**SYNC-025 (MUST).** A v2 holder drops the mirror row of a removed path only once the file is gone. A refused removal is reported as a path failure and a `filesystem_apply_error` conflict, and is retried on the next pass. <!-- invariant: SYNC-025 -->
+
+- Bound tests: `packages/backend/tests/space_v2.rs::a_refused_removal_is_reported_and_retried`, `packages/backend/tests/space_v2.rs::removing_a_path_the_user_replaced_leaves_the_replacement`.
+
+**SYNC-026 (MUST).** A v2 pass claims the mirror row before it writes a new file, and gives the claim back when the write fails. A pass interrupted at any point therefore never leaves a file the next pass would take for a local-only one. <!-- invariant: SYNC-026 -->
+
+- Bound test: `packages/backend/tests/space_v2.rs::an_interrupted_pass_leaves_no_file_behind_as_local_only`.
+
+## § Serving Toggle and Store Copies
+
+<!-- Informed by: spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md -->
+
+**SYNC-023 (MUST).** A v2 file hash is a content reference, not a GC root; with serving off the store copy is released after a verified destination write, and with serving on the store copy is kept and served. Bound tests: `serving_off_releases_the_store_copy_after_verified_write`, `serving_on_keeps_and_serves_the_store_copy`. <!-- invariant: SYNC-023 -->
 
 ## § Sync Progress Reporting
 
