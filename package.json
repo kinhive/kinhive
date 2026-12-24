@@ -75,7 +75,7 @@
 		"tree-sitter-rust": "^0.24.0",
 		"tree-sitter-typescript": "^0.23.2",
 		"turbo": "^2.11.17",
-		"typescript": "6.0.3",
+		"typescript": "7.1.2",
 		"typescript-eslint": "^8.75.0",
 		"typescript-language-server": "5.3.0",
 		"vitest": "^5.1.2",
