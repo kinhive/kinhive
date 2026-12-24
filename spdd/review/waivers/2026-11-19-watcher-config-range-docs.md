@@ -1,6 +1,0 @@
-## 2026-11-19 — docs(backend): state the enforced watcher-config bounds
-
-- Scope: `packages/backend/src/fs/watcher_config.rs` (field and struct doc comments only).
-- Why lightweight: doc-only correction — no code, spec or test change. The field docs advertised "range X–Y" per env var, but `from_env()` enforces only safety floors plus the parallelism and scan-timeout caps, and `tests/e2e_sync.rs`/`polling_alias_scan.rs` deliberately override below the documented minima (`WATCHER_POLL_MIN_SECS=1`; `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR=64`, which clamps to the 4 KiB floor), so the bands were restated as recommended ranges.
-- Risk check: comment text only; `cargo fmt`/`clippy` re-verified and the pinned unit tests still describe the code. The `linux_nice_level` comment states only what the `setpriority` call site does: the kernel clamps to −20..19 and a negative value fails without `CAP_SYS_NICE` (logged warning). `specs/watcher-behavior.md` WATCH-005's "clamp to the nearest documented bound" wording predates the floor-only enforcement and is left for a spec-side change.
-- Follow-up: amend WATCH-005 to match floor enforcement, or implement band clamping (would require updating e2e overrides) — a decision beyond this docs fix.
