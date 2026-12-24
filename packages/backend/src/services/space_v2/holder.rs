@@ -1,28 +1,27 @@
-//! The holder path: join, head polling, key refresh, page fetch, decryption,
-//! materialisation and the release after a verified write.
+//! The holder path: join, head polling, key refresh, page fetch, decryption and
+//! planning. [`super::materialize`] applies the plan.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::sync::Arc;
-
-use crate::mirror_state::{ConflictKind, PathKind};
-use crate::sync::safe_root::{ChunkSource, ContainmentError, LocalRelPath, SafeRoot, WriteMode};
 
 use anyhow::{Context, Result, anyhow, bail};
 use iroh::EndpointId;
 use iroh_blobs::Hash;
 use iroh_blobs::api::proto::BlobStatus;
 use kinhive_protocol::{
-    CHUNK_SIZE, ContentReader, EntryKind, HeadAcceptance, ManifestEntry, OwnedWindow, Right,
-    SignedHead, SymKey, VerifiedHead, decode_page, decode_snapshot_index, decrypt_page, page_hash,
-    plaintext_hash, verify_head,
+    HeadAcceptance, ManifestEntry, OwnedWindow, Right, SignedHead, VerifiedHead, decode_page,
+    decode_snapshot_index, decrypt_page, page_hash, plaintext_hash, verify_head,
 };
-use tokio::io::AsyncReadExt;
 
 use crate::AppState;
 use crate::domain::space_v2_reducer::V2Event;
-use crate::reconciler::IncomingManifestEntry;
+use crate::fs::selection::SelectionMatcher;
+use crate::reconciler::{
+    IncomingManifestEntry, ReconcilerConfig, plan_reconciliation_from_cursor_with_config,
+};
+use crate::services::share_service::collect_sync_batch_ops;
 
+use super::materialize::{self, Origin, mirror_root};
 use super::{Freshness, HeadSample, JoinV2, PageSet, SpaceV2, SpaceV2Service};
 
 /// The most sources one holder samples per sync (R8: T = 8).
@@ -50,14 +49,6 @@ fn control_deadline(state: &AppState) -> std::time::Duration {
         .saturating_add(std::time::Duration::from_secs(
             state.config.space_read_deadline_secs,
         ))
-}
-
-/// One materialisation outcome.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MaterializeOutcome {
-    pub path: String,
-    pub plaintext_hash: [u8; 32],
-    pub released: Vec<[u8; 32]>,
 }
 
 /// The holder-facing sync status.
@@ -282,6 +273,12 @@ impl SpaceV2Service {
                 .emit(space_id, &[V2Event::HeadAccepted { head: head.clone() }])
                 .await?;
         }
+        // The selection is local policy at the mirror root, re-read every pass:
+        // a changed file re-plans the held head.
+        let selection = match mirror_root(state, space_id).await {
+            Ok(root) => SelectionMatcher::load(&root).await,
+            Err(_) => SelectionMatcher::empty(),
+        };
         let (head, verified) = match accepted {
             Some(pair) => pair,
             None => {
@@ -295,6 +292,7 @@ impl SpaceV2Service {
                 };
                 if space.runtime.epoch_keys.contains_key(&held.key_epoch())
                     && space.runtime.materialized_seq == Some((held.term(), held.seq()))
+                    && space.runtime.materialized_selection == selection.digest()
                 {
                     return Ok(outcome);
                 }
@@ -515,131 +513,67 @@ impl SpaceV2Service {
             slot.runtime.held_head = Some(head.clone());
             slot.runtime.held_verified = Some(verified.clone());
             slot.runtime.fetch_only = false;
+            slot.runtime.entries_loaded = true;
         });
 
-        // Reconcile the decrypted manifest with what this node materialised:
-        // deletes first (deepest first, pruning emptied directories), then
-        // only the writes whose manifest row or file differs.
+        // The decrypted snapshot feeds the same reconciler and apply step a v1
+        // mirror uses, so the selection, the name policy and the conflict
+        // rules are one implementation.
         let root_path = mirror_root(state, space_id).await?;
         std::fs::create_dir_all(&root_path)?;
-        let safe_root = SafeRoot::new(&root_path)?;
+        let mut local_extras = materialize::local_files(state, space_id, &root_path).await?;
+        // A path this node does not download is not blocked by a local file.
+        local_extras.retain(|path| selection.selects_rel(path, false));
         let tracked = state
             .mirror_state
-            .list_mirrored_entries_sorted(space_id)
+            .mirrored_entries_cursor(space_id, state.config.mirror_cursor_batch_size)?;
+        let selection_digest = selection.digest();
+        let plan = plan_reconciliation_from_cursor_with_config(
+            space_id.to_owned(),
+            tracked,
+            service.v2_manifest_input(space_id).into_iter(),
+            local_extras,
+            selection,
+            // Every version has its own content key, so a renamed file never
+            // keeps its ciphertext hash and there is no pair to match.
+            ReconcilerConfig::low_memory(),
+        )?;
+        for conflict in &plan.new_conflicts {
+            outcome
+                .failures
+                .push(format!("{}: {}", conflict.relative_path, conflict.details));
+        }
+        state
+            .mirror_state
+            .apply_batch(
+                space_id,
+                collect_sync_batch_ops(Vec::new(), plan.new_conflicts),
+            )
             .await?;
-        let desired: BTreeMap<String, (String, String)> = entries
-            .iter()
-            .filter(|(_, entry)| matches!(entry.kind, EntryKind::File { .. }))
-            .map(|(path, entry)| {
-                let hash = entry
-                    .live_refs()
-                    .first()
-                    .map(|reference| hex::encode(reference.hash))
-                    .unwrap_or_default();
-                (path.clone(), (hash, entry.version_seq.to_string()))
-            })
-            .collect();
-        let mut failures: Vec<String> = Vec::new();
-        let mut removals: Vec<String> = tracked
-            .iter()
-            .filter(|row| row.path_kind == PathKind::Mirrored)
-            .map(|row| row.relative_path.clone())
-            .filter(|path| !desired.contains_key(path))
-            .collect();
-        removals.sort_by(|a, b| {
-            let depth = |path: &str| path.matches('/').count();
-            depth(b).cmp(&depth(a)).then_with(|| b.cmp(a))
-        });
-        for path in removals {
-            let Some(rel) = local_rel_path(&path) else {
-                failures.push(format!("{path}: path is not a valid relative path"));
-                continue;
-            };
-            // The row is what makes the file this mirror's own: it goes only
-            // once the file is gone, so a refused removal is retried and the
-            // leftover never turns into a local-only file.
-            if let Err(err) = safe_root.remove_file(&rel)
-                && !mirrored_file_is_gone(&err)
-            {
-                failures.push(format!("{path}: remove: {err}"));
-                if let Err(err) = state
-                    .mirror_state
-                    .record_conflict(
-                        space_id,
-                        &path,
-                        ConflictKind::FileSystemApplyError,
-                        &format!("failed to remove the file: {err}"),
-                    )
-                    .await
-                {
-                    failures.push(format!("{path}: {err}"));
-                }
-                continue;
-            }
-            prune_empty_parents(&safe_root, &rel);
-            let settled = async {
-                state
-                    .mirror_state
-                    .clear_conflict(space_id, &path, ConflictKind::FileSystemApplyError)
-                    .await?;
-                state.mirror_state.delete_entry(space_id, &path).await
-            };
-            if let Err(err) = settled.await {
-                failures.push(format!("{path}: {err}"));
-            }
+        let applied = materialize::apply_actions(
+            state,
+            space_id,
+            &entries,
+            owner,
+            &root_path,
+            plan.actions,
+            Origin::Pass,
+        )
+        .await?;
+        outcome.materialized = applied.done.into_iter().map(|done| done.path).collect();
+        outcome.failures.extend(applied.failures);
+        if outcome.failures.is_empty() {
+            service.with_space(space_id, |slot| {
+                slot.runtime.materialized_seq = Some((verified.term(), verified.seq()));
+                slot.runtime.materialized_selection = selection_digest;
+            });
         }
-        let mirrored: std::collections::HashMap<&str, _> = tracked
-            .iter()
-            .filter(|row| row.path_kind == PathKind::Mirrored)
-            .map(|row| (row.relative_path.as_str(), row))
-            .collect();
-        for (path, (hash, revision)) in &desired {
-            let up_to_date = mirrored.get(path.as_str()).is_some_and(|row| {
-                row.content_hash.as_deref() == Some(hash.as_str())
-                    && row.last_seen_revision.as_deref() == Some(revision.as_str())
-            }) && root_path.join(path).exists();
-            if up_to_date {
-                continue;
-            }
-            let Some(entry) = entries.get(path) else {
-                continue;
-            };
-            match materialize_file(state, space_id, path, entry, owner, &root_path).await {
-                Ok(Some(done)) => outcome.materialized.push(done.path),
-                Ok(None) => {}
-                Err(err) => failures.push(format!("{path}: {err}")),
-            }
-        }
-        if !failures.is_empty() {
-            outcome.failures = failures;
-            return Ok(outcome);
-        }
-        service.with_space(space_id, |slot| {
-            slot.runtime.materialized_seq = Some((verified.term(), verified.seq()));
-        });
         Ok(outcome)
-    }
-
-    /// Materialises one path of the held snapshot to the holder's mirror root.
-    pub async fn materialize_entry(
-        state: &Arc<AppState>,
-        space_id: &str,
-        path: &str,
-    ) -> Result<Option<MaterializeOutcome>> {
-        let Some((entry, owner)) = state.space_v2.held_entry(space_id, path) else {
-            bail!("space {space_id} not registered");
-        };
-        let Some(entry) = entry else {
-            return Ok(None);
-        };
-        let owner = owner.ok_or_else(|| anyhow!("space {space_id} has no owner address"))?;
-        let root = mirror_root(state, space_id).await?;
-        materialize_file(state, space_id, path, &entry, owner, &root).await
     }
 
     /// The held snapshot's entry at `path` and the Space's owner; the outer
     /// `None` means the Space is unknown. Copies one entry, not the Space.
-    fn held_entry(
+    pub(super) fn held_entry(
         &self,
         space_id: &str,
         path: &str,
@@ -652,10 +586,18 @@ impl SpaceV2Service {
         ))
     }
 
+    /// Whether the entries of a head are in memory: a restart clears them until
+    /// the next pass.
+    pub(super) fn holds_snapshot(&self, space_id: &str) -> bool {
+        super::read_spaces(&self.spaces)
+            .get(space_id)
+            .is_some_and(|space| space.runtime.entries_loaded)
+    }
+
     /// Stages content hashes of `space_id` into the pending-reclaim machinery.
     pub async fn stage_release(
         &self,
-        state: &Arc<AppState>,
+        state: &AppState,
         space_id: &str,
         hashes: &[[u8; 32]],
     ) -> Result<()> {
@@ -713,7 +655,11 @@ impl SpaceV2Service {
 }
 
 /// Fetches `hash` into the local store from `provider` over the byte plane.
-async fn fetch_blob(state: &Arc<AppState>, provider: EndpointId, hash: &[u8; 32]) -> Result<()> {
+pub(super) async fn fetch_blob(
+    state: &AppState,
+    provider: EndpointId,
+    hash: &[u8; 32],
+) -> Result<()> {
     state
         .content_fetcher
         .fetch_from(
@@ -724,325 +670,6 @@ async fn fetch_blob(state: &Arc<AppState>, provider: EndpointId, hash: &[u8; 32]
         )
         .await
         .map_err(|failure| anyhow!("fetch {:02x?} failed: {failure:?}", hash))
-}
-
-/// Writes one snapshot entry to the mirror root, verifying the plaintext, and
-/// — with serving off — stages the store copy for release once the destination
-/// write is verified.
-///
-/// The write goes through [`SafeRoot`]: directories are opened without
-/// following symlinks and the content is streamed decrypted, so memory stays
-/// bounded by one content chunk. A path the mirror does not own yet is a
-/// local-only file: it is never overwritten and the collision is recorded as a
-/// conflict (SPACE-001).
-async fn materialize_file(
-    state: &Arc<AppState>,
-    space_id: &str,
-    path: &str,
-    entry: &ManifestEntry,
-    owner: EndpointId,
-    root: &std::path::Path,
-) -> Result<Option<MaterializeOutcome>> {
-    let service = &state.space_v2;
-    let EntryKind::File {
-        size,
-        content_key: key,
-        ciphertexts,
-        ..
-    } = &entry.kind
-    else {
-        return Ok(None);
-    };
-    std::fs::create_dir_all(root)?;
-    let Some(rel) = local_rel_path(path) else {
-        bail!("{path} is not a canonical relative path");
-    };
-    let tracked = state.mirror_state.get_entry(space_id, path).await?;
-    if tracked.is_none() && root.join(path).symlink_metadata().is_ok() {
-        state
-            .mirror_state
-            .record_conflict(
-                space_id,
-                path,
-                ConflictKind::IncomingSharedPathBlocked,
-                "incoming manifest path collides with a local-only file",
-            )
-            .await?;
-        bail!("{path} collides with a local-only file");
-    }
-    let mut hashes = Vec::new();
-    for reference in ciphertexts.as_slice() {
-        hashes.push(reference.hash);
-        let blob = Hash::from(reference.hash);
-        let status = state
-            .blobs
-            .blobs()
-            .status(blob)
-            .await
-            .context("probe content blob")?;
-        if !matches!(status, BlobStatus::Complete { size } if size == reference.size) {
-            fetch_blob(state, owner, &reference.hash).await?;
-            let status = state
-                .blobs
-                .blobs()
-                .status(blob)
-                .await
-                .context("probe content blob")?;
-            if !matches!(status, BlobStatus::Complete { size } if size == reference.size) {
-                bail!(
-                    "ciphertext {:02x?} is not complete in the store after fetch",
-                    reference.hash
-                );
-            }
-        }
-    }
-    let parts: Vec<(Hash, u64)> = ciphertexts
-        .as_slice()
-        .iter()
-        .map(|reference| (Hash::from(reference.hash), reference.size))
-        .collect();
-    let mut source = DecryptedContentSource::new(state.blobs.clone(), parts, *key, *size)?;
-    let write_root = root.to_owned();
-    let write_rel = rel.clone();
-    let write_path = path.to_owned();
-    let plaintext_digest = tokio::task::spawn_blocking(move || -> Result<[u8; 32]> {
-        let safe_root = SafeRoot::new(&write_root)?;
-        safe_root
-            .write_atomic_from_chunks(&write_rel, &mut source, WriteMode::Replace)
-            .map_err(|err| anyhow!("write {write_path}: {err}"))?;
-        source
-            .plaintext_digest()
-            .ok_or_else(|| anyhow!("{write_path}: plaintext hash was not computed"))
-    })
-    .await
-    .context("materialise task panicked")??;
-    let content_hash = ciphertexts
-        .as_slice()
-        .first()
-        .map(|reference| hex::encode(reference.hash))
-        .unwrap_or_default();
-    state
-        .mirror_state
-        .upsert_entry(
-            space_id,
-            path,
-            PathKind::Mirrored,
-            Some(&content_hash),
-            Some(&entry.version_seq.to_string()),
-        )
-        .await?;
-    service.with_space(space_id, |slot| {
-        slot.runtime
-            .materialized
-            .insert(path.to_owned(), plaintext_digest);
-    });
-
-    // Serving off: the store copy is released once the destination write is
-    // verified. Serving on: the store copy stays and is served.
-    let serving = service.serving(space_id);
-    let mut released = Vec::new();
-    if !serving && !hashes.is_empty() {
-        service.stage_release(state, space_id, &hashes).await?;
-        released = hashes;
-    }
-    Ok(Some(MaterializeOutcome {
-        path: path.to_owned(),
-        plaintext_hash: plaintext_digest,
-        released,
-    }))
-}
-
-/// Whether a refused removal means the mirrored file is already not there: it
-/// is missing, or the user put a symlink or a directory in its place.
-fn mirrored_file_is_gone(err: &ContainmentError) -> bool {
-    match err {
-        ContainmentError::SymlinkRefused(_) | ContainmentError::NotADirectory(_) => true,
-        ContainmentError::Io(err) => matches!(
-            err.kind(),
-            std::io::ErrorKind::NotFound
-                | std::io::ErrorKind::NotADirectory
-                | std::io::ErrorKind::IsADirectory
-        ),
-        _ => false,
-    }
-}
-
-/// The holder's mirror root for `space_id`.
-async fn mirror_root(state: &Arc<AppState>, space_id: &str) -> Result<PathBuf> {
-    if let Some(root) = state.space_v2.space(space_id).and_then(|space| {
-        space
-            .runtime
-            .join
-            .as_ref()
-            .and_then(|join| join.root_path.clone())
-    }) {
-        return Ok(PathBuf::from(root));
-    }
-    let root = state
-        .mirror_state
-        .get_read_mirror_root(space_id)
-        .await?
-        .ok_or_else(|| anyhow!("space {space_id} has no mirror root"))?;
-    Ok(PathBuf::from(root))
-}
-
-/// Parses a manifest path into a contained relative path: forward-slash
-/// segments only; empty segments and non-normal components are refused.
-fn local_rel_path(path: &str) -> Option<LocalRelPath> {
-    let segments: Vec<Vec<u8>> = path
-        .split('/')
-        .filter(|part| !part.is_empty())
-        .map(|part| part.as_bytes().to_vec())
-        .collect();
-    if segments.is_empty() {
-        return None;
-    }
-    LocalRelPath::parse(segments).ok()
-}
-
-/// Removes the emptied parent directories of a removed file, deepest first,
-/// stopping at the mirror root or at the first directory that is not empty.
-fn prune_empty_parents(safe_root: &SafeRoot, rel: &LocalRelPath) {
-    let mut current = rel.parent();
-    while let Some(parent) = current {
-        if parent.as_bytes().is_empty() {
-            break;
-        }
-        if safe_root.remove_dir(&parent).is_err() {
-            break;
-        }
-        current = parent.parent();
-    }
-}
-
-/// Decrypted content of one file, read on demand from the blob store.
-///
-/// A producer task reads the ciphertext blobs chunk by chunk, decrypts through
-/// [`ContentReader`] and hands the plaintext over a bounded channel, so the
-/// writer's pace drives the read and one content chunk stays resident.
-#[derive(Debug)]
-struct DecryptedContentSource {
-    store: iroh_blobs::api::Store,
-    parts: Vec<(Hash, u64)>,
-    key: SymKey,
-    expected_len: u64,
-    handle: tokio::runtime::Handle,
-    open: Option<tokio::sync::mpsc::Receiver<std::io::Result<bytes::Bytes>>>,
-    hasher: blake3::Hasher,
-    plaintext_digest: Option<[u8; 32]>,
-}
-
-impl DecryptedContentSource {
-    fn new(
-        store: iroh_blobs::api::Store,
-        parts: Vec<(Hash, u64)>,
-        key: SymKey,
-        expected_len: u64,
-    ) -> Result<Self> {
-        let handle = tokio::runtime::Handle::try_current()
-            .map_err(|_| anyhow!("a content source requires a tokio runtime"))?;
-        Ok(Self {
-            store,
-            parts,
-            key,
-            expected_len,
-            handle,
-            open: None,
-            hasher: blake3::Hasher::new(),
-            plaintext_digest: None,
-        })
-    }
-
-    fn plaintext_digest(&self) -> Option<[u8; 32]> {
-        self.plaintext_digest
-    }
-
-    fn open(&mut self) {
-        self.hasher = blake3::Hasher::new();
-        self.plaintext_digest = None;
-        self.open = Some(spawn_decrypted_reader(
-            self.handle.clone(),
-            self.store.clone(),
-            self.parts.clone(),
-            self.key,
-        ));
-    }
-}
-
-impl ChunkSource for DecryptedContentSource {
-    fn expected_len(&self) -> u64 {
-        self.expected_len
-    }
-
-    fn next_chunk(&mut self) -> Option<std::io::Result<bytes::Bytes>> {
-        if self.open.is_none() {
-            self.open();
-        }
-        match self.open.as_mut()?.blocking_recv() {
-            Some(Ok(bytes)) => {
-                self.hasher.update(&bytes);
-                Some(Ok(bytes))
-            }
-            Some(Err(err)) => Some(Err(err)),
-            None => {
-                self.plaintext_digest = Some(*self.hasher.finalize().as_bytes());
-                None
-            }
-        }
-    }
-
-    fn rewind(&mut self) -> std::io::Result<()> {
-        self.open();
-        Ok(())
-    }
-}
-
-/// Reads the ciphertext blobs on the runtime, decrypts them through
-/// [`ContentReader`] and feeds the plaintext chunks into the source's channel.
-fn spawn_decrypted_reader(
-    handle: tokio::runtime::Handle,
-    store: iroh_blobs::api::Store,
-    parts: Vec<(Hash, u64)>,
-    key: SymKey,
-) -> tokio::sync::mpsc::Receiver<std::io::Result<bytes::Bytes>> {
-    let (tx, rx) = tokio::sync::mpsc::channel(2);
-    handle.spawn(async move {
-        let mut content = ContentReader::new(&key);
-        let mut buffer = vec![0u8; CHUNK_SIZE];
-        let mut clear = Vec::new();
-        for (hash, _size) in parts {
-            let mut reader = store.blobs().reader(hash);
-            loop {
-                let read = match reader.read(&mut buffer).await {
-                    Ok(read) => read,
-                    Err(err) => {
-                        let _ = tx.send(Err(std::io::Error::other(err.to_string()))).await;
-                        return;
-                    }
-                };
-                if read == 0 {
-                    break;
-                }
-                clear.clear();
-                if let Err(err) = content.push(&buffer[..read], &mut clear) {
-                    let _ = tx.send(Err(std::io::Error::other(err.to_string()))).await;
-                    return;
-                }
-                if !clear.is_empty()
-                    && tx
-                        .send(Ok(bytes::Bytes::copy_from_slice(&clear)))
-                        .await
-                        .is_err()
-                {
-                    return;
-                }
-            }
-        }
-        if let Err(err) = content.finish() {
-            let _ = tx.send(Err(std::io::Error::other(err.to_string()))).await;
-        }
-    });
-    rx
 }
 
 /// Starts the holder sync loop: every mirror-loop tick each joined owned v2
