@@ -1824,28 +1824,17 @@ async fn serving_holder_refuses_a_hash_to_a_node_in_its_held_head_deny_register(
     );
 }
 
-#[tokio::test]
-async fn missing_owner_page_refuses_to_sign() {
-    let owner = owner_with_v2_enabled().await.unwrap();
-    let space_id = v2_share(&owner, "v2-missing-page").await.unwrap();
-    sequence(&owner, &space_id, &[file("a.txt", b"one")])
-        .await
-        .unwrap();
-    let _ = space_id;
-
-    // A node restored from its events and keys alone: no blob store carrying
-    // over. It refuses to serve rather than sign over the missing snapshot.
-    let old_dir = owner.data_dir.path().to_owned();
-    let _keep = owner.close_returning_dir().await;
-    let restored = tempfile::tempdir().unwrap();
-    for entry in walkdir::WalkDir::new(&old_dir) {
+/// A copy of a node's data directory without its blob store.
+fn data_without_blobs(source: &std::path::Path) -> tempfile::TempDir {
+    let copy = tempfile::tempdir().unwrap();
+    for entry in walkdir::WalkDir::new(source) {
         let entry = entry.unwrap();
-        let rel = entry.path().strip_prefix(&old_dir).unwrap();
+        let rel = entry.path().strip_prefix(source).unwrap();
         let name = rel.to_string_lossy();
         if name.starts_with("blobs") || name.starts_with("docs") {
             continue;
         }
-        let target = restored.path().join(rel);
+        let target = copy.path().join(rel);
         if entry.file_type().is_dir() {
             std::fs::create_dir_all(&target).unwrap();
         } else if entry.file_type().is_file() {
@@ -1853,14 +1842,124 @@ async fn missing_owner_page_refuses_to_sign() {
             std::fs::copy(entry.path(), &target).unwrap();
         }
     }
-    let restored = TestNode::start_in(restored).await;
-    match restored {
+    copy
+}
+
+/// Spec: specs/space-identity.md § "Space Engine" [SPACE-016]
+#[tokio::test]
+async fn missing_owner_page_refuses_to_sign() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-missing-page").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let healthy = owner.close_returning_dir().await;
+
+    // A node restored from its events and keys alone: it refuses to serve
+    // rather than sign over the missing snapshot, and says what to do.
+    let restored = data_without_blobs(healthy.path());
+    let key_file = restored
+        .path()
+        .join("keys")
+        .join(format!("{space_id}.json"));
+    let err = match TestNode::start_in(restored).await {
         Ok(_) => panic!("a restore without the snapshot blobs must refuse to start"),
-        Err(err) => assert!(
-            format!("{err:#}").contains("snapshot index"),
-            "the failure names the missing snapshot index: {err:#}"
-        ),
+        Err(err) => format!("{err:#}"),
+    };
+    for part in [
+        "snapshot index",
+        "v2-missing-page",
+        space_id.as_str(),
+        key_file.to_str().unwrap(),
+    ] {
+        assert!(err.contains(part), "the failure names {part}: {err}");
     }
+}
+
+/// A snapshot blob the store lists but cannot read is named like a missing
+/// one.
+///
+/// Spec: specs/space-identity.md § "Space Engine" [SPACE-016]
+#[tokio::test]
+async fn a_damaged_snapshot_page_is_named_in_the_startup_error() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-damaged-page").await.unwrap();
+    // Long paths grow the pages past the size the store keeps inline, so some
+    // are files of their own.
+    let dirs = vec!["d".repeat(200); 50].join("/");
+    let files: Vec<_> = (0..300)
+        .map(|n| {
+            let mut input = file("x", b"x");
+            input.path = format!("{dirs}/{n:03}.txt");
+            input
+        })
+        .collect();
+    sequence(&owner, &space_id, &files).await.unwrap();
+    let pages: Vec<String> = owner
+        .state
+        .space_v2
+        .space(&space_id)
+        .unwrap()
+        .runtime
+        .pages
+        .keys()
+        .map(hex::encode)
+        .collect();
+    let data = owner.close_returning_dir().await;
+    let mut damaged = Vec::new();
+    for entry in walkdir::WalkDir::new(data.path().join("blobs")) {
+        let entry = entry.unwrap();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(page) = pages.iter().find(|page| name == format!("{page}.data")) {
+            std::fs::write(entry.path(), b"").unwrap();
+            damaged.push(page.clone());
+        }
+    }
+    assert!(!damaged.is_empty(), "some page is stored as a file");
+    let err = match TestNode::start_in(data).await {
+        Ok(_) => panic!("a damaged snapshot must refuse to start"),
+        Err(err) => format!("{err:#}"),
+    };
+    assert!(
+        damaged
+            .iter()
+            .any(|page| err.contains(&format!("snapshot page {page} is unreadable"))),
+        "the failure names the damaged page: {err}"
+    );
+}
+
+/// The way out the startup error names: without its key file the damaged
+/// Space no longer blocks the start and can be removed for good.
+///
+/// Spec: specs/space-identity.md § "Space Engine" [SPACE-016]
+#[tokio::test]
+async fn a_damaged_owned_space_is_given_up_by_moving_its_key_file() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-give-up").await.unwrap();
+    sequence(&owner, &space_id, &[file("a.txt", b"one")])
+        .await
+        .unwrap();
+    let healthy = owner.close_returning_dir().await;
+    let restored = data_without_blobs(healthy.path());
+    let key_file = restored
+        .path()
+        .join("keys")
+        .join(format!("{space_id}.json"));
+    let away = tempfile::tempdir().unwrap();
+    std::fs::copy(&key_file, away.path().join("key.json")).unwrap();
+    std::fs::remove_file(&key_file).unwrap();
+
+    let node = TestNode::start_in(restored).await.unwrap();
+    kinhive_backend::services::share_service::remove_share(&node.state, &space_id, false)
+        .await
+        .unwrap();
+    assert!(!node.state.space_v2.knows(&space_id));
+
+    // Removed for good: even a key file put back does not revive it.
+    let data = node.close_returning_dir().await;
+    std::fs::copy(away.path().join("key.json"), &key_file).unwrap();
+    let node = TestNode::start_in(data).await.unwrap();
+    assert!(!node.state.space_v2.knows(&space_id));
 }
 
 #[tokio::test]

@@ -131,6 +131,12 @@ A removal therefore guarantees both halves: the Space's blobs are no longer inde
 
 **SPACE-013 (MUST).** A Space is born v1 or v2 and keeps its engine; an owned v2 Space has a random `K` as its id, creates no `iroh-docs` document, accepts no Write grant, and its invite carries no `DocTicket`. An engine flag at the node decides only whether a new Space may be created as owned v2; it never converts an existing Space. Bound tests: `v2_space_creates_no_docs_namespace`, `v2_invite_carries_no_doc_ticket`, `v2_space_refuses_a_write_invite`. <!-- invariant: SPACE-013 -->
 
+**SPACE-016 (MUST).** A node refuses to start while the snapshot of an owned v2 Space is missing or unreadable in its blob store: signing over the gap would publish deletions. The error names the Space, the blob and the ways out — restoring the whole data directory from one backup, or moving the Space's key file away, after which the node starts and the Space can be removed. <!-- invariant: SPACE-016 -->
+
+- Bound test: `packages/backend/tests/space_v2.rs::missing_owner_page_refuses_to_sign`.
+- Bound test: `packages/backend/tests/space_v2.rs::a_damaged_snapshot_page_is_named_in_the_startup_error`.
+- Bound test: `packages/backend/tests/space_v2.rs::a_damaged_owned_space_is_given_up_by_moving_its_key_file`.
+
 ## § Zero-Byte File Handling
 
 <!-- Informed by: spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md -->
