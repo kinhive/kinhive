@@ -338,6 +338,32 @@ pub async fn revoke_grants(
     events.extend(events_for_grant_removal(removal, &held_trust));
     events.extend(edge_revocations(state, removal).await);
 
+    // Serialize v2 sequencing for every Space this removal touches, in a
+    // deterministic order, for the whole append and cache update.
+    let mut v2_space_ids: Vec<String> = removal
+        .grants
+        .iter()
+        .map(|grant| grant.share_id.clone())
+        .filter(|share_id| state.space_v2.is_v2(share_id))
+        .collect();
+    v2_space_ids.sort();
+    v2_space_ids.dedup();
+    let mut v2_guards = Vec::with_capacity(v2_space_ids.len());
+    for space_id in &v2_space_ids {
+        v2_guards.push(state.space_v2.lock_sequencer(space_id).await);
+    }
+    let _ = &v2_guards;
+
+    // Owned v2 Spaces: a Read-revocation rotates the key epoch and its head
+    // lands in this same append as the grant's deny entry (AUTH-050).
+    let (v2_events, v2_updates, _v2_tags) =
+        crate::services::space_v2::SpaceV2Service::revocation_events(state, removal)
+            .await
+            .map_err(|e| {
+                AppError::internal(format!("failed to prepare v2 revocation events: {e}"))
+            })?;
+    events.extend(v2_events);
+
     // The grant record closes in the same batch as the `GrantRevoked` that
     // caused it, so the deny entry can never trail the event.
     let closures = grant_closures(state, removal).await;
@@ -350,9 +376,26 @@ pub async fn revoke_grants(
         ));
     }
 
-    emit_strict(&state.ticket_store, &events)
-        .await
-        .map_err(|e| AppError::internal(format!("failed to persist revocation events: {e}")))?;
+    if let Err(err) = emit_strict(&state.ticket_store, &events).await {
+        for (space_id, _updates, rotation) in &v2_updates {
+            if let Some(apply) = rotation {
+                let _ = state
+                    .space_v2
+                    .keys
+                    .remove_epoch_key(space_id, apply.page_set.key_epoch);
+            }
+        }
+        return Err(AppError::internal(format!(
+            "failed to persist revocation events: {err}"
+        )));
+    }
+
+    for (space_id, updates, rotation) in v2_updates {
+        state.space_v2.apply_projected_events(&space_id, &updates);
+        if let Some(apply) = rotation {
+            state.space_v2.apply_rotation(&space_id, apply);
+        }
+    }
 
     let now = crate::services::window_service::now_secs();
     for closure in &closures {

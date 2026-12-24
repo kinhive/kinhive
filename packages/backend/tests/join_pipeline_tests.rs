@@ -87,6 +87,13 @@ impl TestPipelineState {
             &endpoint,
             &kinhive_backend::config::AppConfig::default(),
         );
+        let space_v2 = kinhive_backend::services::space_v2::SpaceV2Service::load(
+            ticket_store.clone(),
+            data_dir.path(),
+            false,
+        )
+        .await
+        .unwrap();
         let state = Arc::new(AppState {
             config: kinhive_backend::config::AppConfig::default(),
             our_node_id: endpoint.id().to_string(),
@@ -123,6 +130,7 @@ impl TestPipelineState {
             grant_locks: kinhive_backend::services::window_service::GrantLocks::default(),
             space_issuing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             space_shadow: kinhive_backend::space_shadow::SpaceShadow::start().0,
+            space_v2,
         });
 
         Self {

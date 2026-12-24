@@ -6,6 +6,7 @@ pub mod peer_reducer;
 pub mod reducer;
 pub mod space;
 pub mod space_invite;
+pub mod space_v2_reducer;
 pub mod sync_reducer;
 pub mod ticket_policy;
 pub mod ticket_reducer;

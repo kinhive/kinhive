@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::collections::HashMap;
+use std::str::FromStr;
 
 use futures_util::StreamExt;
 use iroh_blobs::api::Store as BlobsStore;
@@ -115,6 +116,42 @@ pub async fn list_spaces(state: &AppState) -> Vec<crate::domain::space::Space> {
                 capability: crate::doc_keys::space_capability_from_kind(capability),
             });
         }
+    }
+
+    // v2 Spaces have no docs namespace: list them from the v2 service.
+    for (space_id_str, space) in state.space_v2.spaces_snapshot() {
+        if !space.state.is_v2() || space.state.purged || removed_share_ids.contains(&space_id_str) {
+            continue;
+        }
+        let Ok(space_id) = crate::domain::space::SpaceId::from_str(&space_id_str) else {
+            continue;
+        };
+        let is_owner = state.space_v2.is_owner(&space_id_str);
+        let root_path = if is_owner {
+            space.state.root_path.clone().map(std::path::PathBuf::from)
+        } else {
+            match state.mirror_state.get_read_mirror_root(&space_id_str).await {
+                Ok(Some(local_root)) => Some(std::path::PathBuf::from(local_root)),
+                _ => space
+                    .state
+                    .join
+                    .as_ref()
+                    .and_then(|join| join.root_path.clone())
+                    .map(std::path::PathBuf::from),
+            }
+        };
+        spaces.push(Space {
+            id: space_id,
+            name: (!space.state.name.is_empty()).then(|| space.state.name.clone()),
+            created_at: (!space.state.created_at.is_empty())
+                .then(|| space.state.created_at.clone()),
+            root_path,
+            capability: if is_owner {
+                crate::domain::space::SpaceCapability::Write
+            } else {
+                crate::domain::space::SpaceCapability::Read
+            },
+        });
     }
 
     spaces

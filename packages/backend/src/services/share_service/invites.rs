@@ -111,34 +111,45 @@ pub async fn issue_ticket(
     let space_id = crate::domain::space::SpaceId::from_str(share_id)
         .map_err(|_| AppError::bad_request("invalid share id"))?;
 
-    let doc = state
-        .docs
-        .open(crate::doc_keys::namespace_from_space_id(space_id))
-        .await
-        .map_err(|e| {
-            tracing::error!(error = %e, "failed to open doc for ticket generation");
-            AppError::bad_request("share not found")
-        })?
-        .ok_or_else(|| AppError::bad_request("share not found"))?;
+    let ticket_str = if state.space_v2.is_v2(share_id) {
+        // An owned v2 Space has no `iroh-docs` namespace: its invite carries
+        // `K`, the owner's address and the claim token, and no `DocTicket`.
+        if mode == "Write" {
+            return Err(AppError::bad_request(
+                "a v2 owned space refuses write invites",
+            ));
+        }
+        crate::services::space_v2::v2_ticket_string(share_id)
+    } else {
+        let doc = state
+            .docs
+            .open(crate::doc_keys::namespace_from_space_id(space_id))
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "failed to open doc for ticket generation");
+                AppError::bad_request("share not found")
+            })?
+            .ok_or_else(|| AppError::bad_request("share not found"))?;
 
-    let share_mode = match mode {
-        "Write" => iroh_docs::api::protocol::ShareMode::Write,
-        _ => iroh_docs::api::protocol::ShareMode::Read,
+        let share_mode = match mode {
+            "Write" => iroh_docs::api::protocol::ShareMode::Write,
+            _ => iroh_docs::api::protocol::ShareMode::Read,
+        };
+
+        let ticket = doc
+            .share(
+                share_mode,
+                iroh_docs::api::protocol::AddrInfoOptions::RelayAndAddresses,
+            )
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "failed to generate ticket");
+                AppError::internal("failed to generate ticket")
+            })?;
+        ticket.to_string()
     };
 
-    let ticket = doc
-        .share(
-            share_mode,
-            iroh_docs::api::protocol::AddrInfoOptions::RelayAndAddresses,
-        )
-        .await
-        .map_err(|e| {
-            tracing::error!(error = %e, "failed to generate ticket");
-            AppError::internal("failed to generate ticket")
-        })?;
-
     let ticket_id = crate::ticket_store::next_ticket_id(state);
-    let ticket_str = ticket.to_string();
     let cedar_policy =
         TicketPolicyEngine::generate_permit_policy(&ticket_id, share_id, &constraints, created_ts);
     let constraints_label = constraints_display_label(&constraints);
