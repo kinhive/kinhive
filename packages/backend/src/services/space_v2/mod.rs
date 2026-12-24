@@ -15,7 +15,7 @@ pub mod holder;
 pub mod key_service;
 pub mod key_store;
 pub mod manifest;
-mod materialize;
+pub mod materialize;
 mod watcher;
 
 use std::collections::{BTreeMap, HashMap};
@@ -168,7 +168,25 @@ pub struct SpaceV2Service {
     pub(crate) keys: KeyStore,
     creation_enabled: AtomicBool,
     spaces: RwLock<HashMap<String, SpaceV2>>,
-    sequencer: std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    sequencer: SpaceLocks,
+    mirror: SpaceLocks,
+}
+
+/// One async lock per Space, created on first use.
+#[derive(Default)]
+struct SpaceLocks(std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>);
+
+impl SpaceLocks {
+    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<tokio::sync::Mutex<()>>>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    async fn lock(&self, space_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let mutex = self.map().entry(space_id.to_owned()).or_default().clone();
+        mutex.lock_owned().await
+    }
 }
 
 impl std::fmt::Debug for SpaceV2Service {
@@ -281,7 +299,8 @@ impl SpaceV2Service {
             keys,
             creation_enabled: AtomicBool::new(creation_enabled),
             spaces: RwLock::new(HashMap::new()),
-            sequencer: std::sync::Mutex::new(HashMap::new()),
+            sequencer: SpaceLocks::default(),
+            mirror: SpaceLocks::default(),
         };
         let removed = store.removed_share_ids().await.unwrap_or_default();
         for stream_id in store.list_stream_ids("spacev2:").await? {
@@ -349,31 +368,26 @@ impl SpaceV2Service {
     }
 
     /// Drops `space_id` from the service (removed or purged): the cache entry
-    /// and the sequencer lock go, and the old state is returned so the caller
+    /// and the Space's locks go, and the old state is returned so the caller
     /// can stage its hashes for reclaim. The stream and key file are left to
     /// the caller.
     pub fn forget(&self, space_id: &str) -> Option<SpaceV2> {
         let removed = lock_spaces(&self.spaces).remove(space_id);
-        self.sequencer
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(space_id);
+        self.sequencer.map().remove(space_id);
+        self.mirror.map().remove(space_id);
         removed
     }
 
     /// Serializes head-signing work per Space: one guard from reading the
     /// newest head through the append and the runtime cache update.
     pub(crate) async fn lock_sequencer(&self, space_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
-        let mutex = {
-            let mut map = self
-                .sequencer
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            map.entry(space_id.to_owned())
-                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
-                .clone()
-        };
-        mutex.lock_owned().await
+        self.sequencer.lock(space_id).await
+    }
+
+    /// Serializes changes to a joined Space's mirror root and its rows: held
+    /// for one file's write by a sync pass, and while a path is freed.
+    pub(crate) async fn lock_mirror(&self, space_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        self.mirror.lock(space_id).await
     }
 
     /// Folds `spacev2:{space_id}` fresh from the store.

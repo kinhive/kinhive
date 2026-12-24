@@ -59,6 +59,13 @@ pub async fn free_path(
     let root = mirror_root(state, share_id).await?;
     refuse_write_capable_share(state, share_id).await?;
     let wire = parse_wire(relative_path)?;
+    // A v2 pass rechecks the row under this lock before each write, so it does
+    // not bring the file back.
+    let _mirror = if state.space_v2.knows(share_id) {
+        Some(state.space_v2.lock_mirror(share_id).await)
+    } else {
+        None
+    };
 
     let entry = state
         .mirror_state
@@ -156,7 +163,14 @@ pub async fn restore_path(
             relative_path,
         )
         .await
-        .map_err(|e| AppError::internal(format!("failed to restore '{relative_path}': {e:#}")))?
+        .map_err(|e| {
+            let message = format!("failed to restore '{relative_path}': {e:#}");
+            if e.is::<crate::services::space_v2::materialize::Refused>() {
+                AppError::conflict(message)
+            } else {
+                AppError::internal(message)
+            }
+        })?
         .ok_or_else(|| {
             AppError::conflict(format!(
                 "the owner no longer shares '{relative_path}'; there is nothing to restore"

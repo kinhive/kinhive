@@ -18,11 +18,12 @@ use kinhive_protocol::{
 use tokio::io::AsyncReadExt;
 
 use crate::AppState;
-use crate::mirror_state::ConflictKind;
+use crate::mirror_state::{ConflictKind, PathKind};
 use crate::reconciler::ReconciliationAction;
 use crate::services::share_service::{
     collect_sync_batch_ops, flush_apply_batch, record_compat_entries,
 };
+use crate::sync::apply::FsApplyResult;
 use crate::sync::{
     ApplyOutcome, ChunkSource, CompatEntry, FsApplyContent, FsApplyResultKind, FsApplyWork,
     LocalNamePolicy, NameMapIndex, SafeRelativePath, SafeRoot, apply_batch_with_policy,
@@ -43,11 +44,33 @@ pub struct MaterializeOutcome {
     pub released: Vec<[u8; 32]>,
 }
 
+/// Why a path cannot be materialised on request right now, worded for the user.
+#[derive(Debug)]
+pub struct Refused(String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+/// Who asked for a write: a sync pass leaves freed paths alone, a request for
+/// one path brings it back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Origin {
+    Pass,
+    Request,
+}
+
 /// What one plan did: the files written, and one line per path that failed.
 #[derive(Debug, Default)]
 pub(super) struct Applied {
     pub done: Vec<MaterializeOutcome>,
     pub failures: Vec<String>,
+    /// How many of `failures` are paths a local file occupies.
+    pub blocked: usize,
 }
 
 type PlaintextDigest = Arc<Mutex<Option<[u8; 32]>>>;
@@ -67,7 +90,9 @@ struct Staged {
 impl SpaceV2Service {
     /// Materialises one path of the held snapshot to the holder's mirror root,
     /// whatever its row says: a freed path comes back, a mirrored one is
-    /// written again. `None` when the snapshot has no file at `path`.
+    /// written again. `None` when the snapshot has no file at `path`; a
+    /// [`Refused`] error when no snapshot is loaded or a local file is in the
+    /// way.
     pub async fn materialize_entry(
         state: &AppState,
         space_id: &str,
@@ -76,6 +101,13 @@ impl SpaceV2Service {
         let Some((entry, owner)) = state.space_v2.held_entry(space_id, path) else {
             bail!("space {space_id} not registered");
         };
+        if entry.is_none() && !state.space_v2.holds_snapshot(space_id) {
+            bail!(Refused(
+                "this node has not loaded the Space's files since it started; try again after it \
+                 has synced with the owner"
+                    .to_owned()
+            ));
+        }
         let Some(entry) = entry.filter(|entry| !entry.is_tombstone()) else {
             return Ok(None);
         };
@@ -84,24 +116,35 @@ impl SpaceV2Service {
         std::fs::create_dir_all(&root)?;
         let content_hash = content_hash(&entry);
         let last_seen_revision = entry.version_seq.to_string();
-        // Without a row the path is not this mirror's own, so an occupied name
-        // is a local-only file (SPACE-001).
+        // Only a mirrored row has a file of this mirror behind it. Anything
+        // else at the path is a local-only file (SPACE-001).
         let action = match state.mirror_state.get_entry(space_id, path).await? {
-            Some(row) => ReconciliationAction::Update {
+            Some(row) if row.path_kind == PathKind::Mirrored => ReconciliationAction::Update {
                 relative_path: path.to_owned(),
                 old_content_hash: row.content_hash.unwrap_or_default(),
                 new_content_hash: content_hash,
                 last_seen_revision,
             },
-            None => ReconciliationAction::Create {
+            _ => ReconciliationAction::Create {
                 relative_path: path.to_owned(),
                 content_hash,
                 last_seen_revision,
             },
         };
         let entries = BTreeMap::from([(path.to_owned(), entry)]);
-        let mut applied =
-            apply_actions(state, space_id, &entries, owner, &root, vec![action]).await?;
+        let mut applied = apply_actions(
+            state,
+            space_id,
+            &entries,
+            owner,
+            &root,
+            vec![action],
+            Origin::Request,
+        )
+        .await?;
+        if applied.blocked > 0 {
+            bail!(Refused(applied.failures.join("; ")));
+        }
         if !applied.failures.is_empty() {
             bail!("{}", applied.failures.join("; "));
         }
@@ -151,8 +194,9 @@ pub(super) async fn local_files(
 /// Applies `actions` to `root`: removals first (deepest first, pruning emptied
 /// directories), so a file and a directory can trade places, then the writes.
 ///
-/// A path that fails is reported and the rest go on. Rows are persisted after
-/// each batch, and a batch is bounded by destination bytes.
+/// A path that fails is reported and the rest go on. Files are written one at a
+/// time, each under the Space's mirror lock, so freeing or restoring a path
+/// waits for one write and never for the whole pass.
 pub(super) async fn apply_actions(
     state: &AppState,
     space_id: &str,
@@ -160,6 +204,7 @@ pub(super) async fn apply_actions(
     owner: EndpointId,
     root: &Path,
     actions: Vec<ReconciliationAction>,
+    origin: Origin,
 ) -> Result<Applied> {
     let mut pass = Pass {
         state,
@@ -181,8 +226,7 @@ pub(super) async fn apply_actions(
     let mut index = NameMapIndex::from_rows(pass.known_names.iter().cloned());
 
     let mut removals: Vec<String> = Vec::new();
-    let mut batch: Vec<FsApplyWork> = Vec::new();
-    let mut staged: HashMap<String, Staged> = HashMap::new();
+    let mut metadata: Vec<ReconciliationAction> = Vec::new();
     let mut writes: Vec<ReconciliationAction> = Vec::new();
     for action in actions {
         match action {
@@ -191,10 +235,7 @@ pub(super) async fn apply_actions(
                 writes.push(action);
             }
             // Metadata only: no content to fetch and no file to touch.
-            _ => batch.push(FsApplyWork {
-                action,
-                content: FsApplyContent::None,
-            }),
+            _ => metadata.push(action),
         }
     }
 
@@ -203,6 +244,7 @@ pub(super) async fn apply_actions(
         depth(b).cmp(&depth(a)).then_with(|| b.cmp(a))
     });
     if !removals.is_empty() {
+        let _mirror = state.space_v2.lock_mirror(space_id).await;
         let blocking_root = root.to_owned();
         let policy = pass.policy;
         let (outcome, returned) = tokio::task::spawn_blocking(move || {
@@ -212,42 +254,139 @@ pub(super) async fn apply_actions(
         .await
         .context("removal task panicked")?;
         index = returned;
-        pass.settle(outcome, &mut staged).await?;
+        pass.settle(outcome, None).await?;
     }
 
-    let mut batch_bytes = 0u64;
+    if !metadata.is_empty() {
+        let _mirror = state.space_v2.lock_mirror(space_id).await;
+        let mut batch = Vec::with_capacity(metadata.len());
+        for action in metadata {
+            // Restored since the plan was made: the row is a mirrored file's.
+            if let ReconciliationAction::MarkFreed { relative_path, .. } = &action
+                && pass.row_kind(relative_path).await? != Some(PathKind::Freed)
+            {
+                continue;
+            }
+            batch.push(FsApplyWork {
+                action,
+                content: FsApplyContent::None,
+            });
+        }
+        let outcome = flush_apply_batch(root, batch, &mut index, pass.policy).await?;
+        pass.settle(outcome, None).await?;
+    }
+
     for action in writes {
         let (ReconciliationAction::Create { relative_path, .. }
         | ReconciliationAction::Update { relative_path, .. }) = &action
         else {
             continue;
         };
-        let Some(entry) = entries.get(relative_path) else {
+        let relative_path = relative_path.clone();
+        let Some(entry) = entries.get(&relative_path) else {
             continue;
         };
-        match stage_content(state, entry, owner).await {
-            Ok((content, stage)) => {
-                batch_bytes = batch_bytes.saturating_add(stage.size);
-                staged.insert(relative_path.clone(), stage);
-                batch.push(FsApplyWork { action, content });
-            }
-            Err(err) => pass
-                .applied
-                .failures
-                .push(format!("{relative_path}: {err:#}")),
-        }
-        if batch_bytes >= state.config.apply_batch_byte_budget {
-            let policy = pass.policy;
-            let outcome =
-                flush_apply_batch(root, std::mem::take(&mut batch), &mut index, policy).await?;
-            pass.settle(outcome, &mut staged).await?;
-            batch_bytes = 0;
-        }
-    }
-    if !batch.is_empty() {
+        // Looked up before the content is fetched, decrypted and written: a
+        // blocked path is planned again every pass.
+        let mirrored = pass.row_kind(&relative_path).await? == Some(PathKind::Mirrored);
+        let blocking_root = root.to_owned();
         let policy = pass.policy;
-        let outcome = flush_apply_batch(root, batch, &mut index, policy).await?;
-        pass.settle(outcome, &mut staged).await?;
+        let path = relative_path.clone();
+        let (occupied, names, returned) = tokio::task::spawn_blocking(move || {
+            let (occupied, names) =
+                target_occupied(&blocking_root, &policy, &mut index, &path, !mirrored);
+            (occupied, names, index)
+        })
+        .await
+        .context("target lookup panicked")?;
+        index = returned;
+        if occupied {
+            let message = format!("Local-only file blocks incoming shared path: {relative_path}");
+            let outcome = ApplyOutcome {
+                results: vec![FsApplyResult {
+                    relative_path,
+                    kind: FsApplyResultKind::LocalPathBlocked { message },
+                }],
+                compat_entries: names,
+            };
+            pass.settle(outcome, None).await?;
+            continue;
+        }
+        let (content, stage) = match stage_content(state, entry, owner).await {
+            Ok(staged) => staged,
+            Err(err) => {
+                pass.applied
+                    .failures
+                    .push(format!("{relative_path}: {err:#}"));
+                continue;
+            }
+        };
+
+        let _mirror = state.space_v2.lock_mirror(space_id).await;
+        let row = state
+            .mirror_state
+            .get_entry(space_id, &relative_path)
+            .await?;
+        let kind = row.as_ref().map(|row| row.path_kind);
+        if origin == Origin::Pass && kind == Some(PathKind::Freed) {
+            // Freed since the plan was made.
+            pass.release(&stage).await?;
+            continue;
+        }
+        // Written since the plan was made (a restore): the file there is the
+        // mirror's own, so it is replaced rather than taken for a local one.
+        let action = match (action, &row) {
+            (
+                ReconciliationAction::Create {
+                    relative_path,
+                    content_hash,
+                    last_seen_revision,
+                },
+                Some(row),
+            ) if row.path_kind == PathKind::Mirrored => ReconciliationAction::Update {
+                relative_path,
+                old_content_hash: row.content_hash.clone().unwrap_or_default(),
+                new_content_hash: content_hash,
+                last_seen_revision,
+            },
+            (action, _) => action,
+        };
+        // The row is claimed before the file exists: a pass that dies between
+        // the write and its row leaves a file the next pass knows as its own,
+        // not a local-only file that blocks the path for good.
+        let claimed = kind != Some(PathKind::Mirrored);
+        if claimed {
+            state
+                .mirror_state
+                .upsert_entry(space_id, &relative_path, PathKind::Mirrored, None, None)
+                .await?;
+        }
+        let work = vec![FsApplyWork { action, content }];
+        let mut outcome = flush_apply_batch(root, work, &mut index, pass.policy).await?;
+        outcome.compat_entries.splice(0..0, names);
+        let written = pass.settle(outcome, Some(stage)).await?;
+        if claimed && !written {
+            match row {
+                Some(row) => {
+                    state
+                        .mirror_state
+                        .upsert_entry(
+                            space_id,
+                            &relative_path,
+                            row.path_kind,
+                            row.content_hash.as_deref(),
+                            row.last_seen_revision.as_deref(),
+                        )
+                        .await?;
+                }
+                None => {
+                    state
+                        .mirror_state
+                        .delete_entry(space_id, &relative_path)
+                        .await?;
+                }
+            }
+        }
     }
     Ok(pass.applied)
 }
@@ -264,13 +403,28 @@ struct Pass<'a> {
 }
 
 impl Pass<'_> {
-    /// Persists one batch's rows, conflicts and name-map entries, then stages
-    /// the store copies its verified writes no longer need.
-    async fn settle(
-        &mut self,
-        outcome: ApplyOutcome,
-        staged: &mut HashMap<String, Staged>,
-    ) -> Result<()> {
+    async fn row_kind(&self, path: &str) -> Result<Option<PathKind>> {
+        let row = self.state.mirror_state.get_entry(self.space_id, path);
+        Ok(row.await?.map(|row| row.path_kind))
+    }
+
+    /// Stages the store copies of `stage` for release. Serving on: they stay
+    /// and are served.
+    async fn release(&self, stage: &Staged) -> Result<Vec<[u8; 32]>> {
+        let service = &self.state.space_v2;
+        if service.serving(self.space_id) || stage.hashes.is_empty() {
+            return Ok(Vec::new());
+        }
+        service
+            .stage_release(self.state, self.space_id, &stage.hashes)
+            .await?;
+        Ok(stage.hashes.clone())
+    }
+
+    /// Persists the rows, conflicts and name-map entries of `outcome`. `stage`
+    /// is the content of the one file it wrote, whose store copy is released
+    /// once the write is verified. Returns whether that file was written.
+    async fn settle(&mut self, outcome: ApplyOutcome, stage: Option<Staged>) -> Result<bool> {
         let Self {
             state, space_id, ..
         } = *self;
@@ -285,21 +439,22 @@ impl Pass<'_> {
         self.known_names.extend(names);
 
         let mut settled = Vec::new();
-        let mut written = Vec::new();
+        let mut written = None;
         for result in &outcome.results {
             let path = &result.relative_path;
             match &result.kind {
                 FsApplyResultKind::Success { .. } => {
                     settled.push(path.clone());
-                    if let Some(stage) = staged.remove(path) {
-                        written.push((path.clone(), stage));
-                    }
+                    written = Some(path.clone());
                 }
                 FsApplyResultKind::DeleteSuccess | FsApplyResultKind::ForgetSuccess => {
                     settled.push(path.clone());
                 }
-                FsApplyResultKind::LocalPathBlocked { message }
-                | FsApplyResultKind::NotMaterialized { message, .. }
+                FsApplyResultKind::LocalPathBlocked { message } => {
+                    self.applied.blocked += 1;
+                    self.applied.failures.push(format!("{path}: {message}"));
+                }
+                FsApplyResultKind::NotMaterialized { message, .. }
                 | FsApplyResultKind::Error { message } => {
                     self.applied.failures.push(format!("{path}: {message}"));
                 }
@@ -322,34 +477,49 @@ impl Pass<'_> {
             }
         }
 
-        let service = &state.space_v2;
-        // Serving off: the store copy is released once the destination write is
-        // verified. Serving on: the store copy stays and is served.
-        let serving = service.serving(space_id);
-        for (path, stage) in written {
-            let digest = *stage.digest.lock().unwrap_or_else(PoisonError::into_inner);
-            let digest =
-                digest.ok_or_else(|| anyhow!("{path}: plaintext hash was not computed"))?;
-            service.with_space(space_id, |slot| {
-                slot.runtime.materialized.insert(path.clone(), digest);
-            });
-            let mut released = Vec::new();
-            if !serving && !stage.hashes.is_empty() {
-                service
-                    .stage_release(state, space_id, &stage.hashes)
-                    .await?;
-                released = stage.hashes;
-            }
-            self.applied.done.push(MaterializeOutcome {
-                path,
-                size: stage.size,
-                plaintext_hash: digest,
-                fetched: stage.fetched,
-                released,
-            });
-        }
-        Ok(())
+        let (Some(path), Some(stage)) = (written, stage) else {
+            return Ok(false);
+        };
+        let digest = *stage.digest.lock().unwrap_or_else(PoisonError::into_inner);
+        let digest = digest.ok_or_else(|| anyhow!("{path}: plaintext hash was not computed"))?;
+        state.space_v2.with_space(space_id, |slot| {
+            slot.runtime.materialized.insert(path.clone(), digest);
+        });
+        let released = self.release(&stage).await?;
+        self.applied.done.push(MaterializeOutcome {
+            path,
+            size: stage.size,
+            plaintext_hash: digest,
+            fetched: stage.fetched,
+            released,
+        });
+        Ok(true)
     }
+}
+
+/// Whether something the mirror may not replace sits at `path`'s local name:
+/// anything at all for a create, a directory for an update. The name-map rows
+/// the lookup made are returned for persistence.
+fn target_occupied(
+    root: &Path,
+    policy: &LocalNamePolicy,
+    index: &mut NameMapIndex,
+    path: &str,
+    creates: bool,
+) -> (bool, Vec<CompatEntry>) {
+    let (Ok(root), Ok(wire)) = (
+        SafeRoot::new(root),
+        SafeRelativePath::parse(path.as_bytes()),
+    ) else {
+        // The apply step reports an unusable root or path.
+        return (false, Vec::new());
+    };
+    let Ok(resolved) = resolve_wire_path(policy, index, &wire, |dir| root.list_dir(dir)) else {
+        return (false, Vec::new());
+    };
+    let occupied = std::fs::symlink_metadata(root.canonical().join(resolved.local.to_path()))
+        .is_ok_and(|meta| creates || meta.is_dir());
+    (occupied, resolved.entries)
 }
 
 /// Completes the ciphertext of `entry` in the store and opens it as a

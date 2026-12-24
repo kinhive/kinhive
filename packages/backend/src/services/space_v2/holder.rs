@@ -21,7 +21,7 @@ use crate::reconciler::{
 };
 use crate::services::share_service::collect_sync_batch_ops;
 
-use super::materialize::{self, mirror_root};
+use super::materialize::{self, Origin, mirror_root};
 use super::{Freshness, HeadSample, JoinV2, PageSet, SpaceV2, SpaceV2Service};
 
 /// The most sources one holder samples per sync (R8: T = 8).
@@ -513,6 +513,7 @@ impl SpaceV2Service {
             slot.runtime.held_head = Some(head.clone());
             slot.runtime.held_verified = Some(verified.clone());
             slot.runtime.fetch_only = false;
+            slot.runtime.entries_loaded = true;
         });
 
         // The decrypted snapshot feeds the same reconciler and apply step a v1
@@ -520,7 +521,9 @@ impl SpaceV2Service {
         // rules are one implementation.
         let root_path = mirror_root(state, space_id).await?;
         std::fs::create_dir_all(&root_path)?;
-        let local_extras = materialize::local_files(state, space_id, &root_path).await?;
+        let mut local_extras = materialize::local_files(state, space_id, &root_path).await?;
+        // A path this node does not download is not blocked by a local file.
+        local_extras.retain(|path| selection.selects_rel(path, false));
         let tracked = state
             .mirror_state
             .mirrored_entries_cursor(space_id, state.config.mirror_cursor_batch_size)?;
@@ -547,9 +550,16 @@ impl SpaceV2Service {
                 collect_sync_batch_ops(Vec::new(), plan.new_conflicts),
             )
             .await?;
-        let applied =
-            materialize::apply_actions(state, space_id, &entries, owner, &root_path, plan.actions)
-                .await?;
+        let applied = materialize::apply_actions(
+            state,
+            space_id,
+            &entries,
+            owner,
+            &root_path,
+            plan.actions,
+            Origin::Pass,
+        )
+        .await?;
         outcome.materialized = applied.done.into_iter().map(|done| done.path).collect();
         outcome.failures.extend(applied.failures);
         if outcome.failures.is_empty() {
@@ -574,6 +584,14 @@ impl SpaceV2Service {
             runtime.entries.get(path).cloned(),
             runtime.join.as_ref().and_then(JoinV2::owner_id),
         ))
+    }
+
+    /// Whether the entries of a head are in memory: a restart clears them until
+    /// the next pass.
+    pub(super) fn holds_snapshot(&self, space_id: &str) -> bool {
+        super::read_spaces(&self.spaces)
+            .get(space_id)
+            .is_some_and(|space| space.runtime.entries_loaded)
     }
 
     /// Stages content hashes of `space_id` into the pending-reclaim machinery.

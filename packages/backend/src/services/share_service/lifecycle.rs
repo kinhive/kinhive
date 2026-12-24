@@ -13,7 +13,8 @@ use crate::domain::sync_reducer::SyncEvent;
 use crate::error::AppError;
 use crate::store::event_emitter::sync_event;
 use crate::store::event_emitter::{self, ticket_event};
-use crate::sync::safe_root::{ContainmentError, LocalRelPath, SafeRoot};
+use crate::sync::safe_root::{ContainmentError, SafeRoot};
+use crate::sync::{LocalNamePolicy, NameMapIndex, SafeRelativePath, resolve_wire_path};
 use crate::ticket_policy::TicketStatus;
 
 #[cfg(test)]
@@ -525,7 +526,19 @@ async fn remove_materialized_mirror(state: &AppState, share_id_str: &str) -> Res
         .await
         .map_err(|e| internal("list mirrored entries", &e))?;
     let relative_paths: Vec<String> = mirrored.into_iter().map(|e| e.relative_path).collect();
-    remove_materialized_files(PathBuf::from(root), relative_paths)
+    let root = PathBuf::from(root);
+    if !root.exists() {
+        return Ok(());
+    }
+    let names = state
+        .mirror_state
+        .list_name_map(share_id_str)
+        .await
+        .map_err(|e| internal("load the name map", &e))?;
+    let policy = state
+        .mirror_state
+        .local_name_policy_for_root(share_id_str, &root);
+    remove_materialized_files(root, relative_paths, NameMapIndex::from_rows(names), policy)
         .await
         .map_err(|e| internal("remove materialized directory", &e))?;
     Ok(())
@@ -598,6 +611,8 @@ async fn close_all_doc_handles(
 async fn remove_materialized_files(
     root: PathBuf,
     relative_paths: Vec<String>,
+    mut names: NameMapIndex,
+    policy: LocalNamePolicy,
 ) -> std::io::Result<()> {
     tokio::task::spawn_blocking(move || {
         if !root.is_absolute() {
@@ -608,16 +623,22 @@ async fn remove_materialized_files(
         }
         let root = SafeRoot::new(&root)?;
         let mut dirs = Vec::new();
-        for rel in relative_paths {
-            let Ok(rel) = LocalRelPath::parse(
-                rel.split('/')
-                    .filter(|segment| !segment.is_empty())
-                    .map(|segment| segment.as_bytes().to_vec())
-                    .collect(),
-            ) else {
+        for path in relative_paths {
+            let Ok(wire) = SafeRelativePath::parse(path.as_bytes()) else {
                 continue;
             };
-            match root.remove_file(&rel) {
+            // The file sits under its recorded local name: the plain wire name
+            // may belong to another file on a case-insensitive root.
+            let resolved =
+                resolve_wire_path(&policy, &mut names, &wire, |parent| root.list_dir(parent));
+            let (local, removed) = match resolved {
+                Ok(resolved) => {
+                    let removed = root.remove_file(&resolved.local);
+                    (Some(resolved.local), removed)
+                }
+                Err(err) => (None, Err(err)),
+            };
+            match removed {
                 Ok(()) => {}
                 Err(ContainmentError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(err)
@@ -626,13 +647,16 @@ async fn remove_materialized_files(
                 {
                     tracing::warn!(
                         root = %root.canonical().display(),
-                        path = %rel.as_pathbuf().display(),
+                        path,
                         error = %err,
                         "purge skipped a mirrored path that resolves through a symlink"
                     );
                 }
                 Err(err) => return Err(containment_io(err)),
             }
+            let Some(rel) = local else {
+                continue;
+            };
             let mut parent = rel.parent();
             while let Some(dir) = parent {
                 parent = dir.parent();
