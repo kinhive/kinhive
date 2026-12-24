@@ -19,7 +19,7 @@
 	"dependencies": {
 		"@ripple-ts/vite-plugin": "0.6.1",
 		"@tanstack/query-core": "^5.108.9",
-		"dotenv": "^17.4.2",
+		"dotenv": "^18.0.10",
 		"ripple": "0.6.1",
 		"zod": "^4.6.6"
 	},
