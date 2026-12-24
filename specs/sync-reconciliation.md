@@ -151,6 +151,10 @@ iroh-blobs rejects truly empty blobs. The watcher stores a 1-byte null sentinel 
 
 **SYNC-022 (MUST).** A v2 holder reconciles from the decrypted snapshot diff; the sync status names the sampled peers and their `(term, seq)`. Bound tests: `v2_reconciler_input_is_the_decrypted_diff`, `sync_status_reports_sampled_heads`. <!-- invariant: SYNC-022 -->
 
+**SYNC-025 (MUST).** A v2 holder drops the mirror row of a removed path only once the file is gone. A refused removal is reported as a path failure and a `filesystem_apply_error` conflict, and is retried on the next pass. <!-- invariant: SYNC-025 -->
+
+- Bound test: `packages/backend/tests/space_v2.rs::a_refused_removal_is_reported_and_retried`.
+
 ## § Serving Toggle and Store Copies
 
 <!-- Informed by: spdd/prompt/GH-451-202612140115-[Canvas]-rung-4-manifest-log-and-key-service.md -->

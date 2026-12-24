@@ -2763,3 +2763,85 @@ async fn removing_an_owned_v2_space_stops_its_watcher() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(!owner.state.space_v2.knows(&space_id));
 }
+
+/// A refused removal keeps the mirror row, reports the path and is retried:
+/// the leftover never becomes a local-only file blocking its own path.
+///
+/// Spec: specs/sync-reconciliation.md § "Manifest Log" [SYNC-025]
+#[cfg(unix)]
+#[tokio::test]
+async fn a_refused_removal_is_reported_and_retried() {
+    use std::os::unix::fs::PermissionsExt;
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-refused-removal").await.unwrap();
+    sequence(
+        &owner,
+        &space_id,
+        &[file("d/a.txt", b"a"), file("k.txt", b"k")],
+    )
+    .await
+    .unwrap();
+    let holder = TestNode::start().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    join_v2(&holder, &owner, &space_id, root.path())
+        .await
+        .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    let dir = root.path().join("d");
+    let mode = |mode| {
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0o555);
+    if std::fs::write(dir.join("probe"), b"").is_ok() {
+        return; // running as root: permission bits do not apply
+    }
+    sequence(&owner, &space_id, &[file("k.txt", b"k")])
+        .await
+        .unwrap();
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert!(
+        outcome
+            .failures
+            .iter()
+            .any(|failure| failure.starts_with("d/a.txt")),
+        "the refused removal is reported: {:?}",
+        outcome.failures
+    );
+    let conflicts = || async {
+        holder
+            .state
+            .mirror_state
+            .list_active_conflicts(&space_id)
+            .await
+            .unwrap()
+            .len()
+    };
+    assert_eq!(conflicts().await, 1);
+
+    mode(0o755);
+    let outcome = SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert!(outcome.failures.is_empty(), "{:?}", outcome.failures);
+    assert!(
+        !dir.exists(),
+        "the retry removes the file and its directory"
+    );
+    assert_eq!(conflicts().await, 0);
+
+    sequence(
+        &owner,
+        &space_id,
+        &[file("d/a.txt", b"again"), file("k.txt", b"k")],
+    )
+    .await
+    .unwrap();
+    SpaceV2Service::sync_space(&holder.state, &space_id)
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"again");
+}
