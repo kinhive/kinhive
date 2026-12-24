@@ -77,7 +77,8 @@ impl KeyStore {
         &self.root
     }
 
-    fn path_for(&self, space_id: &str) -> PathBuf {
+    /// The key file of `space_id`.
+    pub(crate) fn path_for(&self, space_id: &str) -> PathBuf {
         self.root.join(format!("{space_id}.json"))
     }
 

@@ -144,7 +144,7 @@ impl SpaceV2Service {
         state: &Arc<AppState>,
         removed: &BTreeSet<String>,
     ) -> Result<()> {
-        let ids: Vec<String> = state
+        let spaces: Vec<(String, String)> = state
             .space_v2
             .spaces_snapshot()
             .into_iter()
@@ -154,12 +154,20 @@ impl SpaceV2Service {
                     && !space.state.purged
                     && space.state.is_v2()
             })
-            .map(|(id, _)| id)
+            .map(|(id, space)| (id, space.state.name))
             .collect();
-        for space_id in ids {
+        for (space_id, name) in spaces {
             Self::rebuild_owner_space(state, &space_id)
                 .await
-                .with_context(|| format!("rebuild the v2 runtime of {space_id}"))?;
+                .with_context(|| {
+                    format!(
+                        "cannot start: the snapshot of the owned Space {name:?} ({space_id}) \
+                         is incomplete. Restore the whole data directory from one backup, or \
+                         give the Space up: move {} out of the way, start again and remove the \
+                         Space",
+                        state.space_v2.keys.path_for(&space_id).display()
+                    )
+                })?;
         }
         Ok(())
     }
@@ -191,7 +199,8 @@ impl SpaceV2Service {
                 );
             };
             hashes.insert(root);
-            let index = decode_snapshot_index(&index_bytes)?;
+            let index = decode_snapshot_index(&index_bytes)
+                .with_context(|| format!("snapshot index {} is unreadable", hex::encode(root)))?;
             let mut content_refs: BTreeSet<[u8; 32]> = BTreeSet::new();
             for page_ref in index.pages.as_slice() {
                 let Some(page_bytes) = read_blob(state, &page_ref.hash).await? else {
@@ -200,9 +209,14 @@ impl SpaceV2Service {
                         hex::encode(page_ref.hash)
                     );
                 };
-                let page = decode_page(&page_bytes)?;
+                let page = decode_page(&page_bytes).with_context(|| {
+                    format!("snapshot page {} is unreadable", hex::encode(page_ref.hash))
+                })?;
                 if page_hash(&page_bytes) != page_ref.hash {
-                    bail!("page hash mismatch while rebuilding {space_id}");
+                    bail!(
+                        "snapshot page {} does not match its hash",
+                        hex::encode(page_ref.hash)
+                    );
                 }
                 for hash in page.storage.hashes() {
                     content_refs.insert(*hash);
