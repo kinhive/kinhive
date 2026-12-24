@@ -1876,6 +1876,58 @@ async fn missing_owner_page_refuses_to_sign() {
     }
 }
 
+/// A snapshot blob the store lists but cannot read is named like a missing
+/// one.
+///
+/// Spec: specs/space-identity.md § "Space Engine" [SPACE-016]
+#[tokio::test]
+async fn a_damaged_snapshot_page_is_named_in_the_startup_error() {
+    let owner = owner_with_v2_enabled().await.unwrap();
+    let space_id = v2_share(&owner, "v2-damaged-page").await.unwrap();
+    // Long paths grow the pages past the size the store keeps inline, so some
+    // are files of their own.
+    let dirs = vec!["d".repeat(200); 50].join("/");
+    let files: Vec<_> = (0..300)
+        .map(|n| {
+            let mut input = file("x", b"x");
+            input.path = format!("{dirs}/{n:03}.txt");
+            input
+        })
+        .collect();
+    sequence(&owner, &space_id, &files).await.unwrap();
+    let pages: Vec<String> = owner
+        .state
+        .space_v2
+        .space(&space_id)
+        .unwrap()
+        .runtime
+        .pages
+        .keys()
+        .map(hex::encode)
+        .collect();
+    let data = owner.close_returning_dir().await;
+    let mut damaged = Vec::new();
+    for entry in walkdir::WalkDir::new(data.path().join("blobs")) {
+        let entry = entry.unwrap();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(page) = pages.iter().find(|page| name == format!("{page}.data")) {
+            std::fs::write(entry.path(), b"").unwrap();
+            damaged.push(page.clone());
+        }
+    }
+    assert!(!damaged.is_empty(), "some page is stored as a file");
+    let err = match TestNode::start_in(data).await {
+        Ok(_) => panic!("a damaged snapshot must refuse to start"),
+        Err(err) => format!("{err:#}"),
+    };
+    assert!(
+        damaged
+            .iter()
+            .any(|page| err.contains(&format!("snapshot page {page} is unreadable"))),
+        "the failure names the damaged page: {err}"
+    );
+}
+
 /// The way out the startup error names: without its key file the damaged
 /// Space no longer blocks the start and can be removed for good.
 ///

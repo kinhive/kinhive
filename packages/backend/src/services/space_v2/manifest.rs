@@ -161,8 +161,8 @@ impl SpaceV2Service {
                 .await
                 .with_context(|| {
                     format!(
-                        "cannot start: the snapshot of the owned Space {name:?} ({space_id}) \
-                         is incomplete. Restore the whole data directory from one backup, or \
+                        "cannot start: the owned Space {name:?} ({space_id}) cannot be loaded. \
+                         Restore the whole data directory from one backup, or \
                          give the Space up: move {} out of the way, start again and remove the \
                          Space",
                         state.space_v2.keys.path_for(&space_id).display()
@@ -192,7 +192,10 @@ impl SpaceV2Service {
             .filter(|head| head.body().seq >= checkpoint)
         {
             let root = head.body().root;
-            let Some(index_bytes) = read_blob(state, &root).await? else {
+            let stored = read_blob(state, &root)
+                .await
+                .with_context(|| format!("snapshot index {} is unreadable", hex::encode(root)))?;
+            let Some(index_bytes) = stored else {
                 bail!(
                     "snapshot index {} is missing from the store; refusing to serve {space_id}",
                     hex::encode(root)
@@ -203,7 +206,10 @@ impl SpaceV2Service {
                 .with_context(|| format!("snapshot index {} is unreadable", hex::encode(root)))?;
             let mut content_refs: BTreeSet<[u8; 32]> = BTreeSet::new();
             for page_ref in index.pages.as_slice() {
-                let Some(page_bytes) = read_blob(state, &page_ref.hash).await? else {
+                let stored = read_blob(state, &page_ref.hash).await.with_context(|| {
+                    format!("snapshot page {} is unreadable", hex::encode(page_ref.hash))
+                })?;
+                let Some(page_bytes) = stored else {
                     bail!(
                         "snapshot page {} is missing from the store; refusing to serve {space_id}",
                         hex::encode(page_ref.hash)
