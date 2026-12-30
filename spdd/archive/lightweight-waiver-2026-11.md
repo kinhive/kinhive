@@ -936,3 +936,45 @@ None.
 - Why lightweight: doc-only correction — no code, spec or test change. The field docs advertised "range X–Y" per env var, but `from_env()` enforces only safety floors plus the parallelism and scan-timeout caps, and `tests/e2e_sync.rs`/`polling_alias_scan.rs` deliberately override below the documented minima (`WATCHER_POLL_MIN_SECS=1`; `WATCHER_CACHE_MAX_PATH_BYTES_PER_DIR=64`, which clamps to the 4 KiB floor), so the bands were restated as recommended ranges.
 - Risk check: comment text only; `cargo fmt`/`clippy` re-verified and the pinned unit tests still describe the code. The `linux_nice_level` comment states only what the `setpriority` call site does: the kernel clamps to −20..19 and a negative value fails without `CAP_SYS_NICE` (logged warning). `specs/watcher-behavior.md` WATCH-005's "clamp to the nearest documented bound" wording predates the floor-only enforcement and is left for a spec-side change.
 - Follow-up: amend WATCH-005 to match floor enforcement, or implement band clamping (would require updating e2e overrides) — a decision beyond this docs fix.
+
+## 2026-11-22 — feat(deploy): hot-patch a stack that is not the read-only production pair
+
+- Scope: `scripts/hot-patch-remote.sh`, `scripts/hot-patch.sh`, `scripts/tests/hot-patch-remote.test.sh`, `docs/10-deployment.md`
+- Why lightweight: deploy tooling only — no application code, no spec, no infra. Story #566 spells out the three host-side knobs (`KINHIVE_COMPOSE_FILE`, `KINHIVE_DOCKER`, `KINHIVE_ALLOW_TAG_BASE`) and their edge cases; the new test file pins all five verification cases plus the unchanged digest path against an argv-recording docker stub.
+- Risk check: the defaults are unchanged — same compose file name, a bare `docker`, the digest-only base and the same refusal. The tag path exists only under an explicit `KINHIVE_ALLOW_TAG_BASE=1`, refuses `:latest` and requires the image to be present on the host; the hot-patch stays the last writer of `.env` and `deploy-state.json` is untouched.
+- Follow-up: none.
+
+## 2026-11-23 — fix(sync): a Create never overwrites a local file raced into the cycle
+
+- Scope: `packages/backend/src/sync/apply.rs`, `packages/backend/src/sync/apply/write.rs`, `packages/backend/src/sync/apply/outcome.rs`, `packages/backend/src/sync/safe_root.rs`, `packages/backend/src/services/share_service/mirror_sync.rs`, `packages/backend/src/sync/apply/tests.rs`, `specs/invariants.md` (regenerated index), this waiver entry.
+- Why lightweight: root-cause bugfix for GH #570. `write_mapped` fell back to `WriteMode::Replace` when a `CreateNew` hit `AlreadyExists` with no differently-named fold sibling, overwriting a byte-identical local file created inside the discovery→apply window. A file occupant now returns a `LocalPathBlocked` failure that `collect_sync_batch_ops` records as `IncomingSharedPathBlocked` (SPACE-001/003); a directory occupant keeps the prior write-failure path.
+- Risk check: the change is confined to the `AlreadyExists` branch of a `CreateNew` write; the case-fold aliasing arm (`Some(blocking)`) is untouched, and `Update`/`Rename` never pass `WriteMode::CreateNew`. Regression coverage: `sync::apply::tests::raced_local_file_blocks_incoming_create` (fails on the old code), `collect_sync_batch_ops_maps_results_and_conflicts_in_order` extended for the new result→conflict mapping; the issue's option Q1 (raise the conflict, never adopt/replace) is the implemented semantic.
+- Follow-up: none.
+
+## 2026-11-23 — fix(backend): purge skips mirrored paths that resolve through symlinks
+
+- Scope: `packages/backend/src/services/share_service/lifecycle.rs`, `packages/backend/src/services/share_service/lifecycle/tests.rs`, `packages/backend/src/sync/safe_root.rs`, `specs/invariants.md`, `spdd/review/waivers/2026-11-23-fix-purge-symlink-escape.md`.
+- Why lightweight: root-cause security bugfix for GitHub issue #558. `remove_materialized_files` deleted mirrored entries with plain `root.join(rel)` path operations, so a directory symlink planted inside the mirror root redirected deletes outside it. The fix routes purge deletes through the existing `SafeRoot` handle-bound containment (DOC-KEY-006): a mirrored path whose parent chain or target is a symlink is refused, logged and skipped. `SafeRoot` gains `remove_dir` (`unlinkat` with `AT_REMOVEDIR`) so the emptied-directory prune is bound to directory handles too. No API, schema or behavior contract changes.
+- Risk check: behavior change is confined to deletes that previously escaped the mirror root; verified via `cargo test --lib` with new regression tests covering the symlinked-parent and symlinked-target cases plus the unchanged SPACE-005 flow (files deleted, emptied dirs pruned, empty root removed, local-only files kept).
+- Follow-up: none.
+
+## 2026-11-24 — docs(agents): require jitter on every retry and backoff delay
+
+- Scope: `.github/copilot-instructions.md`, `.github/instructions/backend.instructions.md`
+- Why lightweight: docs-only guideline text; no production code or behaviour change
+- Risk check: no executable surface; the rule matches the shipped reference implementation in `packages/web/src/client/utils/polling.mts` and the hardening card #581
+- Follow-up: #581 applies the rule to the four backend delays and updates `specs/` where the bounded backoffs are described
+
+## 2026-11-26 — test(deploy): bind the web healthcheck probe to the base-agnostic path
+
+- Scope: `packages/web/src/deployment-topology.test.mts`, `specs/deployment-security.md` (CONTAINER-002), this entry.
+- Why lightweight: a bound test and the spec sentence it cites kept naming the distroless `/nodejs/bin/node` after `822bf516` (#557, PR #588) changed both production probes to `${KINHIVE_WEB_PROBE:-/proc/1/exe}`; `pnpm --filter @kinhive/web test:unit` was red on `main` and took the whole `pnpm test:ci` gate with it. Test-only correction plus the spec text — no production code, API, schema or wire change.
+- Risk check: the assertion is exact rather than relaxed, so a fixed base path turns it red (verified by injecting `/nodejs/bin/node` and `/usr/local/bin/node` into the compose probe and reading the failure), while the `/api/nodeInfo` body check and the "no bare `node` argument" check stay. The invariant index copies CONTAINER-002's first sentence, which is unchanged, so `specs/invariants.md` needs no regeneration.
+- Follow-up: none.
+
+## 2026-11-27 — docs(deploy): probe web health with the base-agnostic path
+
+- Scope: `docs/10-deployment.md`, `docs/11-synology-deployment.md`, `docs/12-joiner-quickstart.md`, `docs/12-joiner-quickstart.pl.md`, this entry.
+- Why lightweight: the NAS and joiner compose examples and one deployment sentence still named the distroless `/nodejs/bin/node` after `822bf516` (#557, PR #588) changed both production probes to `${KINHIVE_WEB_PROBE:-/proc/1/exe}`; a reader copying an example onto the published `node:26-slim` image gets a web container that reports `unhealthy`. Documentation only — no code, API, schema or wire change.
+- Risk check: `docker compose config` on each extracted example resolves the web healthcheck to `CMD /proc/1/exe -e fetch(…/api/nodeInfo)`, so a copied file is healthy on either base; `git grep -n '/nodejs/bin/node' -- docs/` now names only the Dockerfile-entrypoint explanation, where the distroless path is still true; `pnpm check:spec-links` and `prettier --check` are clean.
+- Follow-up: none.

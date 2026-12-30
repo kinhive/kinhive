@@ -53,3 +53,7 @@ All three hops name each other for each sampled ID.
 - CONFORM-003 (new, this run) — the replay-resistance row's "(within `max_uses`)" rejoin cap is stale; the bound grantee's re-claim is idempotent and uncapped in code.
 
 Next run: quarterly at minimum, or after the next change to `specs/`, `packages/backend/src/protocol/`, or the sync / authorization code paths.
+
+## Archive
+
+- archived: 2026-12-28
