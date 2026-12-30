@@ -4,7 +4,7 @@ packages:
 storeDir: .pnpm-store
 
 overrides:
-  "editorconfig@3.0.2>minimatch": "11.0.10"
+  "editorconfig@3.0.2>minimatch": "11.0.31"
   # esrap after 2.3.2 drops the block-brace source map entry that
   # @tsrx/ripple's to_ts transform reads, so tsrx-tsc fails on try statements.
   "@tsrx/ripple@0.2.11>esrap": "2.3.2"
