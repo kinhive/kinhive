@@ -1,0 +1,6 @@
+## 2026-12-30 — fix(deps): bump minimatch 11.0.10, 11.0.13 → 11.0.30 (Dependabot #4)
+
+- Scope: `pnpm-lock.yaml` and `pnpm-workspace.yaml` — the existing `editorconfig@3.0.2>minimatch` override moves `11.0.10` → `11.0.30`, and `pnpm update --lockfile-only minimatch` collapses both vulnerable copies (`11.0.10`, `11.0.13`) to a single `minimatch@11.0.30` (dev-only transitive; also refreshes its `brace-expansion` and `@isaacs/nonrecursive-glob-match` dev dependencies). No `package.json` change, no new override, no source or API change.
+- Why lightweight: dependency-only lockfile bump for Dependabot alert #4 (medium; vulnerable range `>= 11.0.0, < 11.0.25`, first patched `11.0.25`). `minimatch@11.0.30` is outside the vulnerable range and inside the existing 11.x paths; moving the pre-existing editorconfig pin is the expected path because editorconfig@3.0.2 itself declares `~10.2.4` and that pin is the reason a vulnerable 11.x copy sat under it.
+- Risk check: `pnpm why minimatch` reports only `minimatch@11.0.30` (plus `5.1.9` under `openapi-typescript`, a different major) and `pnpm why minimatch --prod` is empty — dev-only. `minimatch@11.0.10` and `minimatch@11.0.13` no longer appear in `pnpm-lock.yaml`, and `pnpm install --frozen-lockfile` succeeds.
+- Follow-up: none; alert #4 closes once the lockfile reaches `main`.
