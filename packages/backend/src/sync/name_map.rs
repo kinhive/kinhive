@@ -99,7 +99,6 @@ impl NameMapIndex {
                 Some(local.as_slice())
             } else {
                 local
-                    .as_slice()
                     .strip_prefix(prefix.as_slice())
                     .and_then(|rest| rest.strip_prefix(b"/"))
             };
