@@ -15,6 +15,14 @@ updates:
       - "dependencies"
       - "javascript"
     open-pull-requests-limit: 4
+    ignore:
+      # TypeScript 7 drops the JS compiler API the toolchain still needs:
+      # typescript-eslint (peer <6.1.0), openapi-typescript (peer ^5.x) and
+      # tsrx-tsc (TS 7 .tsrx support incomplete, tsrx-org/tsrx#136). The upgrade
+      # is tracked in #97 and blocked upstream; drop this ignore when it lands.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
     groups:
       # Ripple and its tsrx tooling are 0.x and move in lockstep; one PR per bump set.
       ripple-tsrx:
