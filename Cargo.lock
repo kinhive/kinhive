@@ -347,7 +347,7 @@ dependencies = [
  "range-collections",
  "self_cell",
  "serde",
- "smallvec",
+ "smallvec 1.16.7",
  "tokio",
 ]
 
@@ -1326,7 +1326,7 @@ dependencies = [
  "futures-core",
  "futures-lite",
  "pin-project",
- "smallvec",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -1665,7 +1665,7 @@ dependencies = [
  "httpdate",
  "itoa",
  "pin-project-lite",
- "smallvec",
+ "smallvec 1.16.7",
  "tokio",
  "want",
 ]
@@ -1770,7 +1770,7 @@ dependencies = [
  "icu_normalizer_data",
  "icu_properties",
  "icu_provider",
- "smallvec",
+ "smallvec 1.16.7",
  "zerovec",
 ]
 
@@ -1835,7 +1835,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de"
 dependencies = [
  "idna_adapter",
- "smallvec",
+ "smallvec 1.16.7",
  "utf8_iter",
 ]
 
@@ -1928,7 +1928,7 @@ version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf64c2edc8226891a71f127587a2861b132d2b942310843814d5001d99a1d307"
 dependencies = [
- "smallvec",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -1991,7 +1991,7 @@ dependencies = [
  "rustls-pki-types",
  "serde",
  "simple-dns 0.13.1",
- "smallvec",
+ "smallvec 1.16.7",
  "strum",
  "time",
  "tokio",
@@ -2058,7 +2058,7 @@ dependencies = [
  "reflink-copy",
  "self_cell",
  "serde",
- "smallvec",
+ "smallvec 1.16.7",
  "tokio",
  "tracing",
 ]
@@ -2162,7 +2162,7 @@ dependencies = [
  "bytes",
  "futures-lite",
  "pin-project",
- "smallvec",
+ "smallvec 1.16.7",
  "tokio",
 ]
 
@@ -2304,7 +2304,7 @@ dependencies = [
  "rcgen",
  "rustls",
  "serde",
- "smallvec",
+ "smallvec 1.16.7",
  "tokio",
  "tokio-util",
  "tracing",
@@ -2327,7 +2327,7 @@ dependencies = [
  "portable-atomic",
  "postcard",
  "serde",
- "smallvec",
+ "smallvec 1.16.7",
  "tokio",
  "tokio-util",
  "tracing",
@@ -2564,7 +2564,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "smallvec",
+ "smallvec 2.0.0",
  "tempfile",
  "tokio",
  "tower",
@@ -3428,7 +3428,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "redox_syscall",
- "smallvec",
+ "smallvec 1.16.7",
  "windows-link 0.2.1",
 ]
 
@@ -3595,7 +3595,7 @@ dependencies = [
  "num_enum",
  "rand",
  "serde",
- "smallvec",
+ "smallvec 1.16.7",
  "socket2",
  "tokio",
  "tokio-util",
@@ -3790,7 +3790,7 @@ dependencies = [
  "inplace-vec-builder",
  "ref-cast",
  "serde",
- "smallvec",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -3985,7 +3985,7 @@ dependencies = [
  "fallible-streaming-iterator",
  "hashlink",
  "libsqlite3-sys",
- "smallvec",
+ "smallvec 1.16.7",
 ]
 
 [[package]]
@@ -4539,6 +4539,12 @@ checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "smallvec"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67e30a71d94fb456138fe66a47afec4a944113e0ae911e6f58237c089ed39915"
 
 [[package]]
 name = "smol_str"
@@ -5174,7 +5180,7 @@ dependencies = [
  "once_cell",
  "regex-automata",
  "sharded-slab",
- "smallvec",
+ "smallvec 1.16.7",
  "thread_local",
  "tracing",
  "tracing-core",
