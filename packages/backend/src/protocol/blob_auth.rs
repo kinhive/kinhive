@@ -29,7 +29,7 @@
 //! ## Tier 2 Optimizations
 //!
 //! - Share IDs stored as fixed 32-byte arrays instead of heap-allocated Strings.
-//! - `SmallVec<[ShareId; 1]>` for the common single-share case (no heap alloc).
+//! - `SmallVec<ShareId, 1>` for the common single-share case (no heap alloc).
 //! - 16-shard RwLock to reduce write contention during batch registration.
 
 use std::collections::{HashMap, HashSet};
@@ -113,7 +113,7 @@ impl ShareId {
 
 const SHARD_COUNT: usize = 16;
 
-type ShardMap = HashMap<Hash, SmallVec<[ShareId; 1]>>;
+type ShardMap = HashMap<Hash, SmallVec<ShareId, 1>>;
 
 /// Maps blob hashes to the set of share IDs that reference them.
 ///
