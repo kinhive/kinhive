@@ -297,7 +297,7 @@ const BLOB_SHARE_INDEX_100K_GROWTH_KIB: u64 = 40 * 1024; // 40 MiB growth
 /// BlobShareIndex with 100k single-share entries: memory stays within budget.
 ///
 /// Validates that the Tier 2 compact representation (fixed 32-byte ShareId +
-/// SmallVec<[ShareId; 1]> + 16-shard RwLock) keeps memory usage bounded.
+/// SmallVec<ShareId, 1> + 16-shard RwLock) keeps memory usage bounded.
 ///
 /// Spec: specs/sync-reconciliation.md § "Content Provider Registry"
 #[tokio::test]
